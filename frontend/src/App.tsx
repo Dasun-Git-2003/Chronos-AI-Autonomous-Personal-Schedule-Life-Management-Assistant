@@ -1,0 +1,85 @@
+import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { AppShell } from "@/layouts/AppShell";
+import { AssistantPage } from "@/pages/AssistantPage";
+import { CalendarPage } from "@/pages/CalendarPage";
+import { EmailHistoryPage } from "@/pages/EmailHistoryPage";
+import { LoginPage } from "@/pages/LoginPage";
+import { MemoryPage } from "@/pages/MemoryPage";
+import { OverviewPage } from "@/pages/OverviewPage";
+import { RemindersPage } from "@/pages/RemindersPage";
+import { SchedulePage } from "@/pages/SchedulePage";
+import { SettingsPage } from "@/pages/SettingsPage";
+import { SpecialDatesPage } from "@/pages/SpecialDatesPage";
+import { TasksPage } from "@/pages/TasksPage";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 15_000,
+      retry: 1,
+    },
+  },
+});
+
+function PlaceholderModule({ title, phase }: { title: string; phase: string }) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-8 text-center">
+      <h1 className="text-xl font-semibold">{title}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Scheduled for {phase} — backend endpoints and UI module initializing.
+      </p>
+    </div>
+  );
+}
+
+function AuthenticatedApp() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+        Initializing Chronos AI...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/tasks" element={<TasksPage />} />
+        <Route path="/special-dates" element={<SpecialDatesPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/assistant" element={<AssistantPage />} />
+        <Route path="/schedule" element={<SchedulePage />} />
+        <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/contacts" element={<PlaceholderModule title="Contacts" phase="Phase 5" />} />
+        <Route path="/reminders" element={<RemindersPage />} />
+        <Route path="/goals" element={<PlaceholderModule title="Goals" phase="Phase 5" />} />
+        <Route path="/analytics" element={<PlaceholderModule title="Analytics" phase="Phase 5" />} />
+        <Route path="/emails" element={<EmailHistoryPage />} />
+        <Route path="/memory" element={<MemoryPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AuthProvider>
+          <AuthenticatedApp />
+        </AuthProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
+  );
+}

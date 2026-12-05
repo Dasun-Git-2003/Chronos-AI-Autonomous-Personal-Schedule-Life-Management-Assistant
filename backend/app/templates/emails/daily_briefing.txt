@@ -1,0 +1,37 @@
+Good morning, {{ user_name }}!
+{{ formatted_date }} ({{ timezone }})
+
+OVERVIEW
+- Scheduled blocks: {{ overview.scheduled_count }}
+- High priority tasks: {{ overview.high_priority_count }}
+- Overdue tasks: {{ overview.overdue_count }}
+- Available free time: {{ overview.free_minutes }}m
+
+{% if todays_special_events %}
+TODAY'S BIRTHDAYS & ANNIVERSARIES
+{% for ev in todays_special_events %}- {{ ev.title }}
+{% endfor %}
+{% endif %}
+TODAY'S SCHEDULE
+{% if schedule_blocks %}{% for b in schedule_blocks %}- {{ b.local_time_range }}: {{ b.title }}
+{% endfor %}{% else %}- No scheduled blocks yet.
+{% endif %}
+
+HIGH-PRIORITY TASKS
+{% if high_priority_tasks %}{% for t in high_priority_tasks %}- [{{ t.priority }}] {{ t.title }} ({{ t.estimated_duration_minutes }}m)
+{% endfor %}{% else %}- None pending.
+{% endif %}
+
+{% if overdue_tasks %}
+OVERDUE TASKS
+{% for t in overdue_tasks %}- {{ t.title }}
+{% endfor %}
+{% endif %}
+{% if recommendations %}
+RECOMMENDATIONS
+{% for r in recommendations %}- {{ r }}
+{% endfor %}
+{% endif %}
+
+"{{ motivational_message }}"
+Dashboard: {{ dashboard_url }}

@@ -1,0 +1,92 @@
+"""Application configuration and environment validation."""
+
+from functools import lru_cache
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    APP_NAME: str = "Chronos AI"
+    APP_ENV: Literal["development", "test", "staging", "production"] = "development"
+    APP_DEBUG: bool = False
+    LOG_LEVEL: str = "INFO"
+
+    DATABASE_URL: str = "sqlite:///./chronos_dev.db"
+    TEST_DATABASE_URL: str = "sqlite:///./test_chronos.db"
+
+    SECRET_KEY: str = "dev-insecure-secret-key-change-before-production-32chars"
+    TOKEN_ENCRYPTION_KEY: str = ""
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    ENABLE_DEV_AUTH: bool = True
+
+    AI_MODE: Literal["mock", "gemini"] = "mock"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    AI_REQUEST_TIMEOUT_SECONDS: int = 30
+
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
+
+    EMAIL_PROVIDER: Literal["mock", "gmail"] = "mock"
+    CALENDAR_PROVIDER: Literal["mock", "google"] = "mock"
+
+    DEFAULT_TIMEZONE: str = "Asia/Colombo"
+    DAILY_BRIEFING_TIME: str = "06:00"
+    EVENING_SUMMARY_TIME: str = "21:00"
+    WEEKLY_REPORT_DAY: str = "sunday"
+    WEEKLY_REPORT_TIME: str = "19:00"
+
+    SCHEDULER_ENABLED: bool = True
+    SCHEDULER_POLL_SECONDS: int = 30
+
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
+
+    FRONTEND_URL: str = "http://localhost:5173"
+    BACKEND_URL: str = "http://localhost:8000"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    RATE_LIMIT_PER_MINUTE: int = 120
+
+    @field_validator("DEFAULT_TIMEZONE")
+    @classmethod
+    def validate_timezone(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError(f"Invalid timezone: {v}") from exc
+        return v
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.APP_ENV == "production":
+            if len(self.SECRET_KEY) < 32 or "change-me" in self.SECRET_KEY or "dev-insecure" in self.SECRET_KEY:
+                raise ValueError("SECRET_KEY must be a strong 32+ char secret in production")
+            if not self.TOKEN_ENCRYPTION_KEY:
+                raise ValueError("TOKEN_ENCRYPTION_KEY must be configured in production")
+            if self.ENABLE_DEV_AUTH:
+                raise ValueError("ENABLE_DEV_AUTH must be false in production")
+        if self.AI_MODE == "gemini" and not self.GEMINI_API_KEY:
+            raise ValueError("GEMINI_API_KEY is required when AI_MODE=gemini")
+        return self
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
