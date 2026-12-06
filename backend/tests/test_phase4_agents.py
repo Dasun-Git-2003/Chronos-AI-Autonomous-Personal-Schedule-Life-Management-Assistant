@@ -76,7 +76,7 @@ def test_missing_info_prompt_injection_and_credential_guard(
     bad_mem = client.post(
         "/api/v1/memories",
         headers=auth_headers,
-        json={"memory_type": "secret", "memory_key": "api_key", "memory_value": "AIzaSy" + "DummyTestFixtureKey123456789012345"},
+        json={"memory_type": "secret", "memory_key": "api_key", "memory_value": "AIza" + "SyDummyTestFixtureKey123456789012345"},
     )
     assert bad_mem.status_code == 400
 

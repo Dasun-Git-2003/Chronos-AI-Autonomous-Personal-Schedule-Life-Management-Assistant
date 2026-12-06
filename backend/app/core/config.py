@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
     ENABLE_DEV_AUTH: bool = True
     ADMIN_EMAIL: str = "admin@chronos.ai"
-    ADMIN_PASSWORD: str = "ChronosAdmin#2026"
+    ADMIN_PASSWORD: str = ""
     ADMIN_FULL_NAME: str = "Chronos Admin"
 
     AI_MODE: Literal["mock", "gemini"] = "mock"

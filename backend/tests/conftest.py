@@ -18,6 +18,8 @@ os.environ["AI_MODE"] = "mock"
 os.environ["EMAIL_PROVIDER"] = "mock"
 os.environ["CALENDAR_PROVIDER"] = "mock"
 os.environ["ENABLE_DEV_AUTH"] = "true"
+os.environ["ADMIN_EMAIL"] = "admin@chronos.ai"
+os.environ["ADMIN_PASSWORD"] = "TestAdminPass123!"
 os.environ["GOOGLE_CLIENT_ID"] = ""
 os.environ["GOOGLE_CLIENT_SECRET"] = ""
 get_settings.cache_clear()

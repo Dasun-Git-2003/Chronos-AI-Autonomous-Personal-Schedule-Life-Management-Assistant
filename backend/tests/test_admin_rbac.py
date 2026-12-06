@@ -34,11 +34,11 @@ def test_admin_role_based_login_user_management_and_analytics(client: TestClient
     )
     assert task_res.status_code == 201
 
-    # 2. Admin logs in via standard /auth/login using fixed admin credentials
+    # 2. Admin logs in via standard /auth/login using configured test admin credentials
     client.cookies.clear()
     admin_login = client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@chronos.ai", "password": "ChronosAdmin#2026"},
+        json={"email": "admin@chronos.ai", "password": "TestAdminPass123!"},
     )
     assert admin_login.status_code == 200
     admin_body = admin_login.json()
