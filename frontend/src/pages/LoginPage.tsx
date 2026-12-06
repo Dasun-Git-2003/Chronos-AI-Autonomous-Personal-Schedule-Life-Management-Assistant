@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
 import { ChronosLogo } from "@/components/ChronosLogo";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiFetch } from "@/services/api";
 
 interface LoginPageProps {
   initialMode?: "login" | "register";
@@ -80,23 +79,6 @@ export function LoginPage({ initialMode = "login" }: LoginPageProps) {
       setError(err instanceof Error ? err.message : "Demo sign-in is disabled");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await apiFetch<{ mode: string; authorization_url: string | null; message?: string }>(
-        "/auth/google"
-      );
-      if (res.authorization_url) {
-        window.location.href = res.authorization_url;
-      } else {
-        setNotice(res.message || "Google OAuth is not configured on this server.");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to start Google sign-in");
     }
   };
 
@@ -352,15 +334,8 @@ export function LoginPage({ initialMode = "login" }: LoginPageProps) {
           )}
         </p>
 
-        {/* Subtle Secondary Options (Google OAuth + Local Demo) */}
+        {/* Subtle Secondary Option (Local Demo) */}
         <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-center gap-3 text-xs">
-          <button
-            type="button"
-            onClick={() => void handleGoogleLogin()}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
-          >
-            Continue with Google
-          </button>
           <button
             type="button"
             disabled={loading}

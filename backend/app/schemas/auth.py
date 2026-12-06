@@ -1,6 +1,7 @@
 """Authentication, user, preference, and integration schemas."""
 
 from datetime import datetime
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -14,6 +15,7 @@ class UserOut(BaseModel):
     email: EmailStr
     timezone: str
     profile_image: str | None = None
+    role: Literal["user", "admin"] = "user"
     is_active: bool
     created_at: datetime
 
@@ -58,6 +60,7 @@ class DevLoginRequest(BaseModel):
     email: EmailStr = "alex.mercer@example.com"
     full_name: str = "Alex Mercer"
     timezone: str = "Asia/Colombo"
+    role: Literal["user", "admin"] = "user"
 
 
 class AuthTokenResponse(BaseModel):
@@ -87,7 +90,6 @@ class UserPreferenceOut(BaseModel):
     quiet_hours_start: str
     quiet_hours_end: str
     calendar_write_enabled: bool
-    telegram_enabled: bool
     theme: str
 
 
@@ -115,7 +117,6 @@ class SettingsUpdate(BaseModel):
     quiet_hours_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     quiet_hours_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     calendar_write_enabled: bool | None = None
-    telegram_enabled: bool | None = None
     theme: str | None = Field(default=None, pattern=r"^(dark|light)$")
 
 
@@ -125,3 +126,63 @@ class IntegrationStatusOut(BaseModel):
     granted_scopes: list[str]
     external_email: str | None = None
     token_expiry: datetime | None = None
+
+
+class AdminUserSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    full_name: str
+    email: EmailStr
+    timezone: str
+    role: Literal["user", "admin"] = "user"
+    is_active: bool
+    created_at: datetime
+    tasks_count: int = 0
+    completed_tasks_count: int = 0
+    goals_count: int = 0
+    special_events_count: int = 0
+    memories_count: int = 0
+
+
+class AdminUserUpdateRequest(BaseModel):
+    role: Literal["user", "admin"] | None = None
+    is_active: bool | None = None
+    full_name: str | None = Field(default=None, min_length=2, max_length=160)
+
+
+class AdminDomainMetric(BaseModel):
+    domain: str
+    count: int
+
+
+class AdminTopUserOut(BaseModel):
+    id: str
+    full_name: str
+    email: str
+    role: Literal["user", "admin"] = "user"
+    tasks_count: int
+    completed_tasks_count: int
+    completion_rate: float
+
+
+class AdminAnalyticsOut(BaseModel):
+    total_users: int
+    active_users: int
+    inactive_users: int
+    admin_users: int
+    total_tasks: int
+    completed_tasks: int
+    pending_tasks: int
+    overdue_tasks: int
+    task_completion_rate: float
+    total_goals: int
+    completed_goals: int
+    total_special_events: int
+    total_reminders: int
+    total_emails_sent: int
+    total_memories: int
+    connected_google_accounts: int
+    tasks_by_status: list[AdminDomainMetric]
+    activity_by_domain: list[AdminDomainMetric]
+    top_users: list[AdminTopUserOut]

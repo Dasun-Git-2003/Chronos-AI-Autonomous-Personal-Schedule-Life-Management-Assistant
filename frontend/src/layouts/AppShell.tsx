@@ -18,8 +18,10 @@ import {
   PanelLeftOpen,
   PanelLeftClose,
   Settings,
+  Shield,
   Sun,
   Target,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -44,8 +46,15 @@ const NAV_ITEMS = [
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
+const ADMIN_NAV_ITEMS = [
+  { to: "/admin/users", label: "User Management", icon: UserCog },
+  { to: "/admin/analytics", label: "Platform Analytics", icon: BarChart3 },
+];
+
 export function AppShell() {
   const { user, theme, toggleTheme, logout } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const navItems = isAdmin ? ADMIN_NAV_ITEMS : NAV_ITEMS;
   const [expanded, setExpanded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -53,12 +62,12 @@ export function AppShell() {
   const manualStorageKey = user ? `chronos_user_manual_seen_${user.id || user.email}` : null;
 
   useEffect(() => {
-    if (!manualStorageKey) return;
+    if (!manualStorageKey || isAdmin) return;
     const seen = localStorage.getItem(manualStorageKey) === "true";
     if (!seen) {
       setManualOpen(true);
     }
-  }, [manualStorageKey]);
+  }, [manualStorageKey, isAdmin]);
 
   const handleCloseManual = (dontShowAgain: boolean) => {
     setManualOpen(false);
@@ -98,8 +107,14 @@ export function AppShell() {
         </div>
 
         {/* Navigation icons */}
+        {isAdmin && (expanded || isDrawer) && (
+          <div className="mx-1.5 flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/90">
+            <Shield className="h-3.5 w-3.5" />
+            Admin Portal
+          </div>
+        )}
         <nav className="space-y-1" aria-label="Main navigation">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -125,22 +140,24 @@ export function AppShell() {
 
       {/* Bottom utility controls */}
       <div className="space-y-1.5 border-t border-white/15 pt-3">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileOpen(false);
-            setManualOpen(true);
-          }}
-          title="User Manual"
-          aria-label="Open User Manual"
-          className={cn(
-            "flex items-center gap-3 rounded-xl px-2.5 py-2 text-xs font-medium text-white/80 hover:bg-white/15 hover:text-white cursor-pointer",
-            !expanded && !isDrawer ? "justify-center px-0 h-10 w-10 mx-auto" : "w-full"
-          )}
-        >
-          <HelpCircle className="h-[18px] w-[18px] shrink-0" />
-          {(expanded || isDrawer) && <span className="truncate">User Manual</span>}
-        </button>
+        {!isAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              setManualOpen(true);
+            }}
+            title="User Manual"
+            aria-label="Open User Manual"
+            className={cn(
+              "flex items-center gap-3 rounded-xl px-2.5 py-2 text-xs font-medium text-white/80 hover:bg-white/15 hover:text-white cursor-pointer",
+              !expanded && !isDrawer ? "justify-center px-0 h-10 w-10 mx-auto" : "w-full"
+            )}
+          >
+            <HelpCircle className="h-[18px] w-[18px] shrink-0" />
+            {(expanded || isDrawer) && <span className="truncate">User Manual</span>}
+          </button>
+        )}
 
         <button
           type="button"

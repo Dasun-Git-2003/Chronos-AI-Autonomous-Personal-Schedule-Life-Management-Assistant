@@ -16,6 +16,7 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Colombo", nullable=False)
     profile_image: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    role: Mapped[str] = mapped_column(String(32), default="user", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     preferences: Mapped["UserPreference | None"] = relationship(
@@ -50,7 +51,6 @@ class UserPreference(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     quiet_hours_start: Mapped[str] = mapped_column(String(5), default="22:30", nullable=False)
     quiet_hours_end: Mapped[str] = mapped_column(String(5), default="06:00", nullable=False)
     calendar_write_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    telegram_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     theme: Mapped[str] = mapped_column(String(16), default="dark", nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="preferences")

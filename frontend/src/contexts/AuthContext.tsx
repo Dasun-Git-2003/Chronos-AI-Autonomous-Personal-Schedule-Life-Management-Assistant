@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const devLogin = async (email = "alex.mercer@example.com", fullName = "Alex Mercer") => {
     const res = await apiFetch<{ access_token: string; user: User }>("/auth/dev-login", {
       method: "POST",
-      body: JSON.stringify({ email, full_name: fullName, timezone: "Asia/Colombo" }),
+      body: JSON.stringify({ email, full_name: fullName, timezone: "Asia/Colombo", role: "user" }),
     });
     setStoredToken(res.access_token);
     await refreshProfile();

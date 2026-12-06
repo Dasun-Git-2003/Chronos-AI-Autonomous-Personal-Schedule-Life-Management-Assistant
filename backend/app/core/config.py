@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     TOKEN_ENCRYPTION_KEY: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
     ENABLE_DEV_AUTH: bool = True
+    ADMIN_EMAIL: str = "admin@chronos.ai"
+    ADMIN_PASSWORD: str = "ChronosAdmin#2026"
+    ADMIN_FULL_NAME: str = "Chronos Admin"
 
     AI_MODE: Literal["mock", "gemini"] = "mock"
     GEMINI_API_KEY: str = ""
@@ -64,9 +67,6 @@ class Settings(BaseSettings):
     SCHEDULER_ENABLED: bool = True
     SCHEDULER_POLL_SECONDS: int = 30
 
-    TELEGRAM_BOT_TOKEN: str = ""
-    TELEGRAM_CHAT_ID: str = ""
-
     FRONTEND_URL: str = "http://localhost:5173"
     BACKEND_URL: str = "http://localhost:8000"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
@@ -93,6 +93,10 @@ class Settings(BaseSettings):
         if self.AI_MODE == "gemini" and not self.GEMINI_API_KEY:
             raise ValueError("GEMINI_API_KEY is required when AI_MODE=gemini")
         return self
+
+    @property
+    def admin_seed_password(self) -> str:
+        return self.ADMIN_PASSWORD.strip()
 
     @property
     def cors_origins_list(self) -> list[str]:

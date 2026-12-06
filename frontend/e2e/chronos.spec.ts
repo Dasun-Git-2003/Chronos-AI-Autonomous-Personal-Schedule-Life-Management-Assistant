@@ -28,6 +28,8 @@ test.describe("Chronos AI End-to-End Flow (Mock Mode)", () => {
     await page.getByRole("button", { name: /Add Special Date/i }).click();
     await page.getByPlaceholder("Mother's Birthday").fill("E2E Anniversary");
     await page.getByPlaceholder("03-12 or 1972-03-12").fill("12-18");
+    await page.getByRole("button", { name: /^Next$/i }).click();
+    await page.getByRole("button", { name: /^Next$/i }).click();
     await page.getByRole("button", { name: /Save Special Date/i }).click();
     await expect(page.getByText("E2E Anniversary")).toBeVisible();
 

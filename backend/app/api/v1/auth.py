@@ -68,6 +68,7 @@ def dev_login(payload: DevLoginRequest, response: Response, db: Database = Depen
         email=payload.email,
         full_name=payload.full_name,
         timezone_name=payload.timezone or settings.DEFAULT_TIMEZONE,
+        role=payload.role,
     )
     _set_session_cookie(response, token)
     return AuthTokenResponse(access_token=token, user=UserOut.model_validate(user))

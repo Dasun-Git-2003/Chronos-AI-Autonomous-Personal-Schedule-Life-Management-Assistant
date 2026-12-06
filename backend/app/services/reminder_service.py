@@ -217,10 +217,6 @@ def dispatch_due_reminders(db: Database, user: Doc, now_utc: datetime | None = N
                     html_body=f"<p>{rem['title']}</p>",
                     idempotency_key=f"rem-email:{rem['occurrence_key']}",
                 )
-            elif channel == "telegram":
-                from app.integrations.telegram.client import send_telegram_message
-
-                send_telegram_message(f"Chronos AI Reminder: {rem['title']}")
 
             nid = new_id()
             db["notifications"].insert_one(

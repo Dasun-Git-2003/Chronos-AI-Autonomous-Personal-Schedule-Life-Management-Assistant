@@ -20,9 +20,12 @@ def SessionLocal() -> Generator[Database, None, None]:
 def init_database() -> None:
     import logging
 
+    from app.services.auth_service import ensure_admin_user
+
     db = get_mongo_db()
     try:
         ensure_mongo_indexes(db)
+        ensure_admin_user(db)
     except Exception as exc:
         logging.getLogger(__name__).warning("Deferred MongoDB index initialization: %s", exc)
 

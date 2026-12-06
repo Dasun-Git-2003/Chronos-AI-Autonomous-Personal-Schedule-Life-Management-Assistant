@@ -60,14 +60,14 @@ class ReminderCreate(BaseModel):
     special_event_id: str | None = None
     calendar_event_id: str | None = None
     reminder_time: datetime
-    notification_channel: Literal["in_app", "email", "telegram"] = "in_app"
+    notification_channel: Literal["in_app", "email"] = "in_app"
     is_urgent: bool = False
 
 
 class ReminderUpdate(BaseModel):
     title: str | None = None
     reminder_time: datetime | None = None
-    notification_channel: Literal["in_app", "email", "telegram"] | None = None
+    notification_channel: Literal["in_app", "email"] | None = None
     status: str | None = None
     is_urgent: bool | None = None
 

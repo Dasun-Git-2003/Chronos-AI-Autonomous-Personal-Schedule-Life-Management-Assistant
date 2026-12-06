@@ -4,6 +4,7 @@ export interface User {
   email: string;
   timezone: string;
   profile_image?: string | null;
+  role?: "user" | "admin";
   is_active: boolean;
   created_at: string;
 }
@@ -27,7 +28,6 @@ export interface UserPreferences {
   quiet_hours_start: string;
   quiet_hours_end: string;
   calendar_write_enabled: boolean;
-  telegram_enabled: boolean;
   theme: "dark" | "light";
 }
 
@@ -197,4 +197,56 @@ export interface Conversation {
   created_at: string;
   updated_at: string;
   messages: ConversationMessage[];
+}
+
+export interface AdminUserRow {
+  id: string;
+  full_name: string;
+  email: string;
+  timezone: string;
+  role: "user" | "admin";
+  is_active: boolean;
+  created_at: string;
+  tasks_count: number;
+  completed_tasks_count: number;
+  goals_count: number;
+  special_events_count: number;
+  memories_count: number;
+}
+
+export interface AdminDomainMetric {
+  domain: string;
+  count: number;
+}
+
+export interface AdminTopUser {
+  id: string;
+  full_name: string;
+  email: string;
+  role: "user" | "admin";
+  tasks_count: number;
+  completed_tasks_count: number;
+  completion_rate: number;
+}
+
+export interface AdminAnalytics {
+  total_users: number;
+  active_users: number;
+  inactive_users: number;
+  admin_users: number;
+  total_tasks: number;
+  completed_tasks: number;
+  pending_tasks: number;
+  overdue_tasks: number;
+  task_completion_rate: number;
+  total_goals: number;
+  completed_goals: number;
+  total_special_events: number;
+  total_reminders: number;
+  total_emails_sent: number;
+  total_memories: number;
+  connected_google_accounts: number;
+  tasks_by_status: AdminDomainMetric[];
+  activity_by_domain: AdminDomainMetric[];
+  top_users: AdminTopUser[];
 }

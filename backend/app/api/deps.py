@@ -40,4 +40,15 @@ def get_current_user(
     user = to_doc(db["users"].find_one({"id": user_id, "is_active": True}))
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if "role" not in user or not user["role"]:
+        user["role"] = "user"
     return user
+
+
+def get_current_admin(current_user: Doc = Depends(get_current_user)) -> Doc:
+    if current_user.get("role", "user") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator privileges required",
+        )
+    return current_user

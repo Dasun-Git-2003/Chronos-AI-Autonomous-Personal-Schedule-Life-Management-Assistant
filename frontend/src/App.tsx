@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { AppShell } from "@/layouts/AppShell";
+import { AdminAnalyticsPage } from "@/pages/AdminAnalyticsPage";
+import { AdminUsersPage } from "@/pages/AdminUsersPage";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { AssistantPage } from "@/pages/AssistantPage";
 import { CalendarPage } from "@/pages/CalendarPage";
@@ -46,6 +48,18 @@ function AuthenticatedApp() {
         <Route path="/login" element={<LoginPage initialMode="login" />} />
         <Route path="/register" element={<LoginPage initialMode="register" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    );
+  }
+
+  if (user.role === "admin") {
+    return (
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/admin/users" element={<AdminUsersPage />} />
+          <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
+          <Route path="*" element={<Navigate to="/admin/users" replace />} />
+        </Route>
       </Routes>
     );
   }
