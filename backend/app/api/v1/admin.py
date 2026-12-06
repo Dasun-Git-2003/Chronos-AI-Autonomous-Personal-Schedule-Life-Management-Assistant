@@ -29,10 +29,13 @@ _USER_OWNED_COLLECTIONS = (
     "goals",
     "reminders",
     "notifications",
-    "memories",
+    "user_memories",
     "email_logs",
     "integration_accounts",
     "daily_plans",
+    "conversations",
+    "conversation_messages",
+    "agent_execution_logs",
 )
 
 
@@ -59,7 +62,7 @@ def list_admin_users(
     completed_tasks_counts = _count_by_user(db, "tasks", {"status": "Completed"})
     goals_counts = _count_by_user(db, "goals")
     special_counts = _count_by_user(db, "special_events")
-    memories_counts = _count_by_user(db, "memories")
+    memories_counts = _count_by_user(db, "user_memories")
 
     q = (search or "").strip().lower()
     results: list[AdminUserSummaryOut] = []
@@ -140,7 +143,7 @@ def update_admin_user(
         completed_tasks_count=db["tasks"].count_documents({"user_id": user_id, "status": "Completed"}),
         goals_count=db["goals"].count_documents({"user_id": user_id}),
         special_events_count=db["special_events"].count_documents({"user_id": user_id}),
-        memories_count=db["memories"].count_documents({"user_id": user_id}),
+        memories_count=db["user_memories"].count_documents({"user_id": user_id}),
     )
 
 
@@ -200,7 +203,7 @@ def get_admin_analytics(
     total_special_events = db["special_events"].count_documents({})
     total_reminders = db["reminders"].count_documents({})
     total_emails_sent = db["email_logs"].count_documents({})
-    total_memories = db["memories"].count_documents({})
+    total_memories = db["user_memories"].count_documents({})
     connected_google = db["integration_accounts"].count_documents(
         {"provider": "google", "connection_status": "connected"}
     )

@@ -13,7 +13,10 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.database.mongo import ensure_mongo_indexes, get_mongo_db, new_id  # noqa: E402
-from app.services.auth_service import authenticate_or_create_user  # noqa: E402
+from app.services.auth_service import (  # noqa: E402
+    authenticate_or_create_user,
+    ensure_admin_user,
+)
 from app.services.planning_service import generate_daily_plan  # noqa: E402
 from app.services.priority_service import compute_priority_score  # noqa: E402
 
@@ -21,6 +24,9 @@ from app.services.priority_service import compute_priority_score  # noqa: E402
 def seed_sample_data() -> None:
     db = get_mongo_db()
     ensure_mongo_indexes(db)
+    admin = ensure_admin_user(db)
+    if admin:
+        print(f"Ensured fixed admin user in MongoDB: {admin.email} (role={admin.role})")
 
     user, _ = authenticate_or_create_user(
         db,
