@@ -1,6 +1,6 @@
 """LangGraph Daily Briefing workflow with deterministic validation & bounded repair retry."""
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
@@ -115,7 +115,7 @@ def run_daily_briefing_workflow(
             "workflow_name": "daily_briefing",
             "user_id": user.id,
             "timezone": user.timezone,
-            "current_time_utc": datetime.now(timezone.utc).isoformat(),
+            "current_time_utc": datetime.now(UTC).isoformat(),
         }
     )
     return {

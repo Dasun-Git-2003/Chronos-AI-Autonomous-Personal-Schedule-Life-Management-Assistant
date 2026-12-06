@@ -55,12 +55,23 @@ pnpm-debug.log*
 
 # Environment & secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
 *.pem
 *.key
-credentials.json
-token.json
+*.p12
+*.pfx
+*.jks
+*.log
+credentials*.json
+*client_secret*.json
+service-account*.json
+token*.json
 
 # IDE & OS
 .vscode/

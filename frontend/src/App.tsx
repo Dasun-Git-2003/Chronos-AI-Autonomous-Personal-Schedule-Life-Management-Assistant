@@ -3,9 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { AppShell } from "@/layouts/AppShell";
+import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { AssistantPage } from "@/pages/AssistantPage";
 import { CalendarPage } from "@/pages/CalendarPage";
+import { ContactsPage } from "@/pages/ContactsPage";
 import { EmailHistoryPage } from "@/pages/EmailHistoryPage";
+import { GoalsPage } from "@/pages/GoalsPage";
+import { LandingPage } from "@/pages/LandingPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MemoryPage } from "@/pages/MemoryPage";
 import { OverviewPage } from "@/pages/OverviewPage";
@@ -24,17 +28,6 @@ const queryClient = new QueryClient({
   },
 });
 
-function PlaceholderModule({ title, phase }: { title: string; phase: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-8 text-center">
-      <h1 className="text-xl font-semibold">{title}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Scheduled for {phase} — backend endpoints and UI module initializing.
-      </p>
-    </div>
-  );
-}
-
 function AuthenticatedApp() {
   const { user, loading } = useAuth();
 
@@ -47,7 +40,14 @@ function AuthenticatedApp() {
   }
 
   if (!user) {
-    return <LoginPage />;
+    return (
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage initialMode="login" />} />
+        <Route path="/register" element={<LoginPage initialMode="register" />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    );
   }
 
   return (
@@ -60,10 +60,10 @@ function AuthenticatedApp() {
         <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/schedule" element={<SchedulePage />} />
         <Route path="/calendar" element={<CalendarPage />} />
-        <Route path="/contacts" element={<PlaceholderModule title="Contacts" phase="Phase 5" />} />
+        <Route path="/contacts" element={<ContactsPage />} />
         <Route path="/reminders" element={<RemindersPage />} />
-        <Route path="/goals" element={<PlaceholderModule title="Goals" phase="Phase 5" />} />
-        <Route path="/analytics" element={<PlaceholderModule title="Analytics" phase="Phase 5" />} />
+        <Route path="/goals" element={<GoalsPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/emails" element={<EmailHistoryPage />} />
         <Route path="/memory" element={<MemoryPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

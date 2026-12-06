@@ -8,6 +8,13 @@ interface AuthContextValue {
   loading: boolean;
   theme: "dark" | "light";
   toggleTheme: () => void;
+  login: (email: string, password: string) => Promise<void>;
+  register: (
+    fullName: string,
+    email: string,
+    password: string,
+    timezone?: string
+  ) => Promise<void>;
   devLogin: (email?: string, fullName?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -61,6 +68,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshProfile();
   }, []);
 
+  const login = async (email: string, password: string) => {
+    const res = await apiFetch<{ access_token: string; user: User }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    setStoredToken(res.access_token);
+    await refreshProfile();
+  };
+
+  const register = async (
+    fullName: string,
+    email: string,
+    password: string,
+    timezone = "Asia/Colombo"
+  ) => {
+    const res = await apiFetch<{ access_token: string; user: User }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ full_name: fullName, email, password, timezone }),
+    });
+    setStoredToken(res.access_token);
+    await refreshProfile();
+  };
+
   const devLogin = async (email = "alex.mercer@example.com", fullName = "Alex Mercer") => {
     const res = await apiFetch<{ access_token: string; user: User }>("/auth/dev-login", {
       method: "POST",
@@ -90,7 +120,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, preferences, loading, theme, toggleTheme, devLogin, logout, refreshProfile }}
+      value={{
+        user,
+        preferences,
+        loading,
+        theme,
+        toggleTheme,
+        login,
+        register,
+        devLogin,
+        logout,
+        refreshProfile,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -1,6 +1,7 @@
 """Calendar specialized agent."""
 
 from datetime import date
+
 from sqlalchemy.orm import Session
 
 from app.tools.chronos_tools import (

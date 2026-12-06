@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     APP_DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
 
+    MONGODB_URI: str = ""
+    MONGODB_DB_NAME: str = "chronos_ai"
     DATABASE_URL: str = "sqlite:///./chronos_dev.db"
     TEST_DATABASE_URL: str = "sqlite:///./test_chronos.db"
 
@@ -40,8 +42,18 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
 
-    EMAIL_PROVIDER: Literal["mock", "gmail"] = "mock"
+    EMAIL_PROVIDER: Literal["mock", "gmail", "smtp"] = "mock"
     CALENDAR_PROVIDER: Literal["mock", "google"] = "mock"
+
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_FROM_NAME: str = "Chronos AI"
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
+    SMTP_TIMEOUT_SECONDS: int = 20
 
     DEFAULT_TIMEZONE: str = "Asia/Colombo"
     DAILY_BRIEFING_TIME: str = "06:00"

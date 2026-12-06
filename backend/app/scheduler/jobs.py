@@ -1,12 +1,11 @@
-"""Scheduled job handlers respecting user timezones, preferences, and idempotency."""
+"""Scheduled job handlers respecting user timezones, preferences, and idempotency (MongoDB)."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.database import Database
 
-from app.models import User, UserPreference
+from app.database.mongo import to_docs, utcnow
 from app.scheduler.locks import acquire_job_lock, record_job_run, release_job_lock
 from app.services.email_service import (
     send_daily_briefing_for_user,
@@ -26,17 +25,16 @@ def _is_within_schedule_window(
     target_t = parse_hhmm(target_hhmm)
     target_dt = local_now.replace(hour=target_t.hour, minute=target_t.minute, second=0, microsecond=0)
     delta_mins = (local_now - target_dt).total_seconds() / 60.0
-    # Allow catch-up window after target time (e.g. if scheduler restarted slightly after 06:00)
     return 0 <= delta_mins <= window_minutes
 
 
-def run_reminder_sweep(db: Session, now_utc: datetime | None = None) -> int:
+def run_reminder_sweep(db: Database, now_utc: datetime | None = None) -> int:
     if not acquire_job_lock(db, "reminder_sweep", ttl_seconds=120):
         return 0
     total_sent = 0
     try:
-        ref = now_utc or datetime.now(timezone.utc)
-        users = db.scalars(select(User).where(User.is_active.is_(True))).all()
+        ref = now_utc or utcnow()
+        users = to_docs(list(db["users"].find({"is_active": True})))
         for user in users:
             generate_due_reminders_for_user(db, user, now_utc=ref)
             sent = dispatch_due_reminders(db, user, now_utc=ref)
@@ -48,7 +46,7 @@ def run_reminder_sweep(db: Session, now_utc: datetime | None = None) -> int:
 
 
 def run_due_email_briefings(
-    db: Session,
+    db: Database,
     now_utc: datetime | None = None,
     catch_up_minutes: int = 180,
 ) -> dict[str, int]:
@@ -58,31 +56,31 @@ def run_due_email_briefings(
 
     counts = {"daily": 0, "evening": 0, "weekly": 0}
     try:
-        ref = now_utc or datetime.now(timezone.utc)
-        users = db.scalars(select(User).where(User.is_active.is_(True))).all()
+        ref = now_utc or utcnow()
+        users = to_docs(list(db["users"].find({"is_active": True})))
         for user in users:
-            pref = db.scalar(select(UserPreference).where(UserPreference.user_id == user.id))
+            pref = db["user_preferences"].find_one({"user_id": user.id})
             if not pref:
                 continue
             today = local_today(user.timezone, now_utc=ref)
 
-            if pref.daily_email_enabled and _is_within_schedule_window(
-                ref, user.timezone, pref.daily_email_time, window_minutes=catch_up_minutes
+            if pref.get("daily_email_enabled") and _is_within_schedule_window(
+                ref, user.timezone, pref["daily_email_time"], window_minutes=catch_up_minutes
             ):
                 log = send_daily_briefing_for_user(db, user, target_date=today)
                 if log.delivery_status in ("sent", "mock_sent"):
                     counts["daily"] += 1
 
-            if pref.evening_email_enabled and _is_within_schedule_window(
-                ref, user.timezone, pref.evening_email_time, window_minutes=catch_up_minutes
+            if pref.get("evening_email_enabled") and _is_within_schedule_window(
+                ref, user.timezone, pref["evening_email_time"], window_minutes=catch_up_minutes
             ):
                 log = send_evening_summary_for_user(db, user, target_date=today)
                 if log.delivery_status in ("sent", "mock_sent"):
                     counts["evening"] += 1
 
             local_dt = to_local(ref, user.timezone)
-            if pref.weekly_report_enabled and local_dt.strftime("%A").lower() == "sunday":
-                parts = pref.weekly_report_time.split()
+            if pref.get("weekly_report_enabled") and local_dt.strftime("%A").lower() == "sunday":
+                parts = str(pref.get("weekly_report_time", "sunday 19:00")).split()
                 hhmm = parts[-1] if parts else "19:00"
                 if _is_within_schedule_window(ref, user.timezone, hhmm, window_minutes=catch_up_minutes):
                     log = send_weekly_report_for_user(db, user, target_date=today)
@@ -95,14 +93,14 @@ def run_due_email_briefings(
         release_job_lock(db, "email_briefings")
 
 
-def run_calendar_sync_sweep(db: Session) -> int:
+def run_calendar_sync_sweep(db: Database) -> int:
     if not acquire_job_lock(db, "calendar_sync", ttl_seconds=180):
         return 0
     synced = 0
     try:
         from app.integrations.google_calendar.client import sync_user_calendar
 
-        users = db.scalars(select(User).where(User.is_active.is_(True))).all()
+        users = to_docs(list(db["users"].find({"is_active": True})))
         for user in users:
             res = sync_user_calendar(db, user)
             synced += res.get("synced_count", 0)

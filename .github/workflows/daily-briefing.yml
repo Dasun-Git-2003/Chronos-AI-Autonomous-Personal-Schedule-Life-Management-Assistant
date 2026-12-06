@@ -1,0 +1,36 @@
+name: Chronos AI Scheduled Daily Briefing
+
+# Note: GitHub Actions cron schedules may be delayed by several minutes during peak load
+# and are not guaranteed to run at the exact minute. For exact minute delivery, use the
+# dedicated APScheduler service (`python -m app.scheduler.runner`) in Docker or a VPS.
+on:
+  schedule:
+    # 00:30 UTC == 06:00 Asia/Colombo (UTC+05:30)
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  run-daily-briefing:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Trigger Daily Briefing Sweep
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
+          AI_MODE: ${{ vars.AI_MODE || 'mock' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER || 'mock' }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          python -c "from app.database.session import SessionLocal; from app.scheduler.jobs import run_due_email_briefings, run_reminder_sweep; db = SessionLocal(); print(run_reminder_sweep(db)); print(run_due_email_briefings(db, catch_up_minutes=240))"

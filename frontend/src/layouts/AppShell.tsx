@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   BarChart3,
@@ -9,28 +9,31 @@ import {
   CheckSquare,
   Clock,
   Gift,
-  LayoutDashboard,
+  HelpCircle,
+  Home,
   LogOut,
   Mail,
   Menu,
   Moon,
-  PanelLeftClose,
   PanelLeftOpen,
+  PanelLeftClose,
   Settings,
   Sun,
   Target,
   Users,
   X,
 } from "lucide-react";
+import { ChronosLogo } from "@/components/ChronosLogo";
+import { UserManualModal } from "@/components/UserManualModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Overview", icon: LayoutDashboard },
-  { to: "/assistant", label: "AI Assistant", icon: Bot },
-  { to: "/schedule", label: "My Schedule", icon: Clock },
-  { to: "/calendar", label: "Calendar", icon: CalendarDays },
+  { to: "/", label: "Overview", icon: Home },
   { to: "/tasks", label: "Tasks", icon: CheckSquare },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },
+  { to: "/schedule", label: "My Schedule", icon: Clock },
+  { to: "/assistant", label: "AI Assistant", icon: Bot },
   { to: "/special-dates", label: "Special Dates", icon: Gift },
   { to: "/contacts", label: "Contacts", icon: Users },
   { to: "/reminders", label: "Reminders", icon: Bell },
@@ -43,129 +46,174 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const { user, theme, toggleTheme, logout } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between">
-      <div>
-        <div className="flex h-16 items-center justify-between border-b border-border px-4">
-          <div className={cn("flex items-center gap-2.5 overflow-hidden", collapsed && "justify-center w-full")}>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/30">
-              <Clock className="h-4 w-4" aria-hidden="true" />
-            </div>
-            {!collapsed && (
-              <div className="truncate">
-                <span className="font-semibold tracking-tight text-foreground">Chronos</span>{" "}
-                <span className="text-xs font-medium text-primary">AI</span>
-              </div>
-            )}
+  const manualStorageKey = user ? `chronos_user_manual_seen_${user.id || user.email}` : null;
+
+  useEffect(() => {
+    if (!manualStorageKey) return;
+    const seen = localStorage.getItem(manualStorageKey) === "true";
+    if (!seen) {
+      setManualOpen(true);
+    }
+  }, [manualStorageKey]);
+
+  const handleCloseManual = (dontShowAgain: boolean) => {
+    setManualOpen(false);
+    if (manualStorageKey && dontShowAgain) {
+      localStorage.setItem(manualStorageKey, "true");
+    }
+  };
+
+  const railContent = (isDrawer = false) => (
+    <div className="flex h-full flex-col justify-between py-4 px-2.5 text-white">
+      <div className="space-y-4">
+        {/* Brand emblem */}
+        <div
+          className={cn(
+            "flex items-center px-1.5",
+            expanded || isDrawer ? "justify-between" : "justify-center"
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            <ChronosLogo size="sm" showText={expanded || isDrawer} lightText />
           </div>
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden lg:inline-flex rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-          >
-            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-          </button>
+          {!isDrawer && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+              title={expanded ? "Icon rail mode" : "Show labels"}
+              className="hidden lg:inline-flex rounded-lg p-1.5 text-white/75 hover:bg-white/15 hover:text-white cursor-pointer"
+            >
+              {expanded ? (
+                <PanelLeftClose className="h-4 w-4" />
+              ) : (
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
         </div>
 
-        <nav className="space-y-1 p-3" aria-label="Main navigation">
+        {/* Navigation icons */}
+        <nav className="space-y-1" aria-label="Main navigation">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               end={to === "/"}
               onClick={() => setMobileOpen(false)}
+              title={!expanded && !isDrawer ? label : undefined}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "group flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium transition-all",
                   isActive
-                    ? "bg-primary/12 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  collapsed && "justify-center px-2"
+                    ? "bg-white/22 text-white shadow-sm ring-1 ring-white/30"
+                    : "text-white/75 hover:bg-white/12 hover:text-white",
+                  !expanded && !isDrawer && "justify-center px-0 h-10 w-10 mx-auto"
                 )
               }
-              title={collapsed ? label : undefined}
             >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!collapsed && <span className="truncate">{label}</span>}
+              <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {(expanded || isDrawer) && <span className="truncate">{label}</span>}
             </NavLink>
           ))}
         </nav>
       </div>
 
-      <div className="border-t border-border p-3 space-y-2">
+      {/* Bottom utility controls */}
+      <div className="space-y-1.5 border-t border-white/15 pt-3">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            setManualOpen(true);
+          }}
+          title="User Manual"
+          aria-label="Open User Manual"
+          className={cn(
+            "flex items-center gap-3 rounded-xl px-2.5 py-2 text-xs font-medium text-white/80 hover:bg-white/15 hover:text-white cursor-pointer",
+            !expanded && !isDrawer ? "justify-center px-0 h-10 w-10 mx-auto" : "w-full"
+          )}
+        >
+          <HelpCircle className="h-[18px] w-[18px] shrink-0" />
+          {(expanded || isDrawer) && <span className="truncate">User Manual</span>}
+        </button>
+
         <button
           type="button"
           onClick={toggleTheme}
-          className={cn(
-            "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-            collapsed && "justify-center px-2"
-          )}
+          title="Toggle color theme"
           aria-label="Toggle color theme"
+          className={cn(
+            "flex items-center gap-3 rounded-xl px-2.5 py-2 text-xs font-medium text-white/80 hover:bg-white/15 hover:text-white cursor-pointer",
+            !expanded && !isDrawer ? "justify-center px-0 h-10 w-10 mx-auto" : "w-full"
+          )}
         >
-          {theme === "dark" ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
-          {!collapsed && <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>}
+          {theme === "dark" ? (
+            <Sun className="h-[18px] w-[18px] shrink-0" />
+          ) : (
+            <Moon className="h-[18px] w-[18px] shrink-0" />
+          )}
+          {(expanded || isDrawer) && <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>}
         </button>
 
         {user && (
-          <div className={cn("flex items-center justify-between rounded-lg bg-muted/60 p-2", collapsed && "justify-center")}>
-            {!collapsed && (
-              <div className="min-w-0 pr-2">
-                <p className="truncate text-xs font-medium text-foreground">{user.full_name}</p>
-                <p className="truncate text-[11px] text-muted-foreground">{user.email}</p>
-              </div>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            title={`Sign out (${user.email})`}
+            aria-label="Sign out"
+            className={cn(
+              "flex items-center gap-3 rounded-xl px-2.5 py-2 text-xs font-medium text-white/80 hover:bg-white/15 hover:text-white cursor-pointer",
+              !expanded && !isDrawer ? "justify-center px-0 h-10 w-10 mx-auto" : "w-full"
             )}
-            <button
-              type="button"
-              onClick={() => void logout()}
-              aria-label="Sign out"
-              title="Sign out"
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
+          >
+            <LogOut className="h-[18px] w-[18px] shrink-0" />
+            {(expanded || isDrawer) && <span className="truncate">Sign out</span>}
+          </button>
         )}
       </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
+    <div className="flex min-h-screen bg-background text-foreground p-0 lg:p-3 gap-0 lg:gap-3">
+      {/* Desktop Violet Gradient Rail */}
       <aside
         className={cn(
-          "hidden lg:block shrink-0 border-r border-border bg-card/60 transition-all duration-200",
-          collapsed ? "w-16" : "w-60"
+          "hidden lg:block shrink-0 rounded-2xl chronos-rail transition-all duration-200 overflow-hidden",
+          expanded ? "w-56" : "w-[68px]"
         )}
       >
-        <div className="sticky top-0 h-screen overflow-y-auto">{sidebarContent}</div>
+        <div className="sticky top-3 h-[calc(100vh-1.5rem)] overflow-y-auto">
+          {railContent(false)}
+        </div>
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 border-r border-border bg-card">
+          <div className="fixed inset-0 bg-black/65 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+          <aside className="relative z-10 w-64 chronos-rail">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation"
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
+              className="absolute right-3 top-4 rounded-lg p-1.5 text-white/80 hover:bg-white/15"
             >
               <X className="h-4 w-4" />
             </button>
-            {sidebarContent}
+            {railContent(true)}
           </aside>
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex flex-1 flex-col min-w-0">
-        <header className="flex h-14 items-center justify-between border-b border-border px-4 lg:hidden">
+      {/* Main Obsidian Workspace Frame */}
+      <div className="flex flex-1 flex-col min-w-0 lg:rounded-2xl lg:border lg:border-border lg:bg-card/45 overflow-hidden">
+        <header className="flex h-14 items-center justify-between border-b border-border px-4 lg:hidden bg-card">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -174,7 +222,7 @@ export function AppShell() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="font-semibold">Chronos AI</span>
+          <span className="font-semibold tracking-tight">Chronos AI</span>
           <button
             type="button"
             onClick={toggleTheme}
@@ -184,10 +232,18 @@ export function AppShell() {
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </header>
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+
+        <main className="flex-1 p-4 sm:p-5 lg:p-5 overflow-x-hidden">
           <Outlet />
         </main>
       </div>
+
+      {/* First-Comer Popup User Manual */}
+      <UserManualModal
+        open={manualOpen}
+        userName={user?.full_name}
+        onClose={handleCloseManual}
+      />
     </div>
   );
 }

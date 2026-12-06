@@ -18,32 +18,32 @@
 }
 
 :root {
-  --background: #ffffff;
+  --background: #f8fafc;
   --foreground: #0f172a;
-  --card: #f8fafc;
+  --card: #ffffff;
   --card-foreground: #0f172a;
   --muted: #f1f5f9;
   --muted-foreground: #475569;
   --border: #e2e8f0;
-  --primary: #2563eb;
+  --primary: #7c3aed;
   --primary-foreground: #ffffff;
-  --accent: #7c3aed;
-  --accent-foreground: #ffffff;
+  --accent: #38bdf8;
+  --accent-foreground: #0f172a;
   --destructive: #dc2626;
 }
 
 .dark {
-  --background: #0b0e14;
+  --background: #0b0b12;
   --foreground: #f1f5f9;
-  --card: #121722;
+  --card: #13131f;
   --card-foreground: #f1f5f9;
-  --muted: #1a2130;
-  --muted-foreground: #94a3b8;
-  --border: #232c3d;
-  --primary: #3b82f6;
+  --muted: #1b1b2b;
+  --muted-foreground: #8f96b2;
+  --border: #232338;
+  --primary: #7c3aed;
   --primary-foreground: #ffffff;
-  --accent: #8b5cf6;
-  --accent-foreground: #ffffff;
+  --accent: #38bdf8;
+  --accent-foreground: #0b0b12;
   --destructive: #ef4444;
 }
 
@@ -57,12 +57,33 @@ body {
   color: var(--foreground);
 }
 
+.chronos-rail {
+  background: linear-gradient(180deg, #6366f1 0%, #7c3aed 48%, #9333ea 100%);
+  box-shadow: 0 0 36px rgba(124, 58, 237, 0.35);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(143, 150, 178, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(124, 58, 237, 0.5);
+}
+
 /* FullCalendar theme alignment */
 .fc {
   --fc-border-color: var(--border);
   --fc-page-bg-color: transparent;
   --fc-neutral-bg-color: var(--muted);
-  --fc-today-bg-color: rgba(59, 130, 246, 0.08);
+  --fc-today-bg-color: rgba(124, 58, 237, 0.12);
   --fc-button-bg-color: var(--muted);
   --fc-button-border-color: var(--border);
   --fc-button-text-color: var(--foreground);

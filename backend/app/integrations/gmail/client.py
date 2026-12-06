@@ -1,15 +1,14 @@
-"""Gmail API v1 email delivery client using minimal gmail.send scope."""
+"""Gmail API v1 email delivery client using minimal gmail.send scope (MongoDB)."""
 
 import base64
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 import httpx
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.database import Database
 
+from app.database.mongo import Doc, to_doc
 from app.integrations.google_oauth import get_valid_google_access_token
-from app.models import IntegrationAccount, User
 
 GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 
@@ -25,8 +24,8 @@ def build_raw_mime_message(recipient: str, subject: str, html_body: str, text_bo
 
 
 def send_via_gmail(
-    db: Session,
-    user: User,
+    db: Database,
+    user: Doc,
     recipient: str,
     subject: str,
     html_body: str,
@@ -36,11 +35,9 @@ def send_via_gmail(
     if recipient.lower() != user.email.lower():
         raise PermissionError("Automated emails may only be sent to the verified user's email address")
 
-    account = db.scalar(
-        select(IntegrationAccount).where(
-            IntegrationAccount.user_id == user.id,
-            IntegrationAccount.provider == "google",
-            IntegrationAccount.connection_status == "connected",
+    account = to_doc(
+        db["integration_accounts"].find_one(
+            {"user_id": user.id, "provider": "google", "connection_status": "connected"}
         )
     )
     if not account:

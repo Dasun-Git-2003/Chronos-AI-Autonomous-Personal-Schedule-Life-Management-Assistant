@@ -1,6 +1,6 @@
 """Transparent deterministic task priority scoring engine."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 PRIORITY_BASE_WEIGHTS = {
     "Critical": 85.0,
@@ -28,11 +28,11 @@ def compute_priority_score(
     - Dependency blocking / postponed penalty (up to +10)
     - Duration sanity adjustment (-3 to +5)
     """
-    ref = now_utc or datetime.now(timezone.utc)
+    ref = now_utc or datetime.now(UTC)
     score = PRIORITY_BASE_WEIGHTS.get(priority, 48.0)
 
     if deadline is not None:
-        dl = deadline if deadline.tzinfo else deadline.replace(tzinfo=timezone.utc)
+        dl = deadline if deadline.tzinfo else deadline.replace(tzinfo=UTC)
         hours_remaining = (dl - ref).total_seconds() / 3600.0
         if hours_remaining < 0 or status == "Overdue":
             score += 25.0

@@ -1,6 +1,6 @@
 """LangGraph Special Event Reminder workflow."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
@@ -45,7 +45,7 @@ def run_special_event_reminder_workflow(db: Session, user: User) -> dict:
             "workflow_name": "special_event_reminder",
             "user_id": user.id,
             "timezone": user.timezone,
-            "current_time_utc": datetime.now(timezone.utc).isoformat(),
+            "current_time_utc": datetime.now(UTC).isoformat(),
         }
     )
     return {"execution_id": exec_id, "results": final_state.get("tool_results", [])}

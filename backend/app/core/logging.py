@@ -3,13 +3,14 @@
 import json
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 SENSITIVE_PATTERNS = [
     re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
-    re.compile(r"(token|secret|password|api_key|access_token|refresh_token)=([^&\s]+)", re.IGNORECASE),
+    re.compile(r"(token|secret|password|smtp_password|email_pw|api_key|access_token|refresh_token)=([^&\s]+)", re.IGNORECASE),
     re.compile(r"AIza[0-9A-Za-z\-_]{35}"),
+    re.compile(r"(mongodb(?:\+srv)?://[^:\s]+:)([^@\s]+)(@)", re.IGNORECASE),
 ]
 
 
@@ -19,6 +20,7 @@ def redact_sensitive(text: str) -> str:
     result = SENSITIVE_PATTERNS[0].sub(r"\1[REDACTED]", result)
     result = SENSITIVE_PATTERNS[1].sub(r"\1=[REDACTED]", result)
     result = SENSITIVE_PATTERNS[2].sub("[REDACTED_GOOGLE_KEY]", result)
+    result = SENSITIVE_PATTERNS[3].sub(r"\1[REDACTED]\3", result)
     return result
 
 
@@ -27,7 +29,7 @@ class RedactingJsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": redact_sensitive(record.getMessage()),

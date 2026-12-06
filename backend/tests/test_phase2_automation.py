@@ -1,11 +1,11 @@
 """Phase 2 tests: planning, conflict detection, reminders, quiet hours, email idempotency, scheduler locks."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+from pymongo.database import Database
 
-from app.models import User
+from app.database.mongo import to_doc
 from app.scheduler.jobs import run_due_email_briefings, run_reminder_sweep
 from app.scheduler.locks import acquire_job_lock, release_job_lock
 from app.services.calendar_service import detect_conflicts
@@ -15,11 +15,11 @@ from app.services.reminder_service import generate_due_reminders_for_user, is_in
 
 
 def test_free_slots_conflict_detection_and_daily_plan(client: TestClient, auth_headers: dict[str, str]):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     day_str = now.date().isoformat()
 
     # Create a calendar meeting 10:00 - 11:00 UTC
-    s1 = datetime(now.year, now.month, now.day, 10, 0, tzinfo=timezone.utc)
+    s1 = datetime(now.year, now.month, now.day, 10, 0, tzinfo=UTC)
     e1 = s1 + timedelta(hours=1)
     ev = client.post(
         "/api/v1/calendar/events",
@@ -53,7 +53,7 @@ def test_free_slots_conflict_detection_and_daily_plan(client: TestClient, auth_h
 
 
 def test_conflict_detector():
-    t0 = datetime(2026, 12, 5, 9, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
     conflicts = detect_conflicts(
         [
             (t0, t0 + timedelta(hours=2), "Meeting A"),
@@ -65,14 +65,14 @@ def test_conflict_detector():
 
 
 def test_email_rendering_and_idempotency(
-    client: TestClient, auth_headers: dict[str, str], db_session: Session
+    client: TestClient, auth_headers: dict[str, str], db_session: Database
 ):
     client.post(
         "/api/v1/tasks",
         headers=auth_headers,
         json={"title": "Prepare Demo Slides", "priority": "Critical", "estimated_duration_minutes": 60},
     )
-    user = db_session.query(User).first()
+    user = to_doc(db_session["users"].find_one())
     assert user is not None
 
     subject, html, txt = render_daily_briefing(db_session, user)
@@ -92,10 +92,10 @@ def test_email_rendering_and_idempotency(
 
 
 def test_reminder_deduplication_and_scheduler_lock(
-    client: TestClient, auth_headers: dict[str, str], db_session: Session
+    client: TestClient, auth_headers: dict[str, str], db_session: Database
 ):
     # Create a special event 7 days from today
-    target_date = (datetime.now(timezone.utc).date() + timedelta(days=7)).strftime("%m-%d")
+    target_date = (datetime.now(UTC).date() + timedelta(days=7)).strftime("%m-%d")
     ev = client.post(
         "/api/v1/special-events",
         headers=auth_headers,
@@ -108,7 +108,7 @@ def test_reminder_deduplication_and_scheduler_lock(
     )
     assert ev.status_code == 201
 
-    user = db_session.query(User).first()
+    user = to_doc(db_session["users"].find_one())
     assert user is not None
     r1 = generate_due_reminders_for_user(db_session, user)
     r2 = generate_due_reminders_for_user(db_session, user)
@@ -116,8 +116,9 @@ def test_reminder_deduplication_and_scheduler_lock(
     assert len(r2) == 0  # Duplicate reminder prevented!
 
     # Quiet hours check (22:30 - 06:00 Asia/Colombo)
-    quiet_utc = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)  # 23:30 IST
-    assert is_in_quiet_hours(quiet_utc, "Asia/Colombo", user.preferences) is True
+    quiet_utc = datetime(2026, 12, 5, 18, 0, tzinfo=UTC)  # 23:30 IST
+    pref = db_session["user_preferences"].find_one({"user_id": user.id})
+    assert is_in_quiet_hours(quiet_utc, "Asia/Colombo", pref) is True
 
     assert acquire_job_lock(db_session, "test_lock", ttl_seconds=60) is True
     release_job_lock(db_session, "test_lock")

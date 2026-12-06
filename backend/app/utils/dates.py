@@ -2,7 +2,7 @@
 
 import calendar
 import re
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 
@@ -13,17 +13,17 @@ def get_zone(tz_name: str | None) -> ZoneInfo:
 def to_utc(dt: datetime, default_tz: str = "Asia/Colombo") -> datetime:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=get_zone(default_tz))
-    return dt.astimezone(timezone.utc)
+    return dt.astimezone(UTC)
 
 
 def to_local(dt: datetime, tz_name: str = "Asia/Colombo") -> datetime:
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(get_zone(tz_name))
 
 
 def local_today(tz_name: str = "Asia/Colombo", now_utc: datetime | None = None) -> date:
-    ref = now_utc or datetime.now(timezone.utc)
+    ref = now_utc or datetime.now(UTC)
     return to_local(ref, tz_name).date()
 
 
@@ -132,4 +132,4 @@ def local_day_bounds_utc(target_date: date, tz_name: str) -> tuple[datetime, dat
     zone = get_zone(tz_name)
     start_local = datetime.combine(target_date, time.min, tzinfo=zone)
     end_local = start_local + timedelta(days=1)
-    return start_local.astimezone(timezone.utc), end_local.astimezone(timezone.utc)
+    return start_local.astimezone(UTC), end_local.astimezone(UTC)

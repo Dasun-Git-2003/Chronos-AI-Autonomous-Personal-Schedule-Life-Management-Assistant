@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { Download, Save } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, Link2, Save, Trash2, Unlink } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -8,7 +9,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { apiFetch } from "@/services/api";
 
 export function SettingsPage() {
-  const { user, preferences, refreshProfile } = useAuth();
+  const { user, preferences, refreshProfile, logout } = useAuth();
+  const qc = useQueryClient();
   const [fullName, setFullName] = useState(user?.full_name || "");
   const [timezone, setTimezone] = useState(user?.timezone || "Asia/Colombo");
   const [workStart, setWorkStart] = useState(preferences?.working_hours_start || "09:00");
@@ -69,6 +71,40 @@ export function SettingsPage() {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const { data: integrations = [] } = useQuery({
+    queryKey: ["integrations"],
+    queryFn: () =>
+      apiFetch<Array<{ provider: string; connection_status: string; external_email?: string }>>(
+        "/integrations"
+      ),
+  });
+
+  const googleIntegration = integrations.find((i) => i.provider === "google");
+
+  const connectGoogleMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ mode: string; authorization_url?: string | null }>("/integrations/google/connect", {
+        method: "POST",
+      }),
+    onSuccess: (res) => {
+      if (res.authorization_url) {
+        window.location.href = res.authorization_url;
+      } else {
+        void qc.invalidateQueries({ queryKey: ["integrations"] });
+      }
+    },
+  });
+
+  const disconnectGoogleMutation = useMutation({
+    mutationFn: () => apiFetch("/integrations/google/disconnect", { method: "POST" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["integrations"] }),
+  });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: () => apiFetch("/settings/account", { method: "DELETE" }),
+    onSuccess: () => void logout(),
+  });
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -162,6 +198,63 @@ export function SettingsPage() {
             </Button>
             {savedNotice && <span className="text-xs text-emerald-400">Saved successfully!</span>}
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Google Integration (Calendar &amp; Gmail)</CardTitle>
+          <CardDescription>
+            Encrypted OAuth 2.0 token storage with minimal read-only calendar + send-only Gmail scopes
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-sm">Google Account</span>
+              <Badge
+                variant={
+                  googleIntegration?.connection_status === "connected" ? "success" : "secondary"
+                }
+              >
+                {googleIntegration?.connection_status || "disconnected"}
+              </Badge>
+            </div>
+            {googleIntegration?.external_email && (
+              <p className="text-xs text-muted-foreground">{googleIntegration.external_email}</p>
+            )}
+          </div>
+          {googleIntegration?.connection_status === "connected" ? (
+            <Button variant="outline" onClick={() => disconnectGoogleMutation.mutate()}>
+              <Unlink className="h-4 w-4" />
+              Disconnect
+            </Button>
+          ) : (
+            <Button onClick={() => connectGoogleMutation.mutate()}>
+              <Link2 className="h-4 w-4" />
+              Connect Google
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="border-red-500/30">
+        <CardHeader>
+          <CardTitle className="text-red-400">Danger Zone</CardTitle>
+          <CardDescription>Permanently delete your account and all stored personal data</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (window.confirm("Delete your Chronos AI account and all data permanently?")) {
+                deleteAccountMutation.mutate();
+              }
+            }}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete Account
+          </Button>
         </CardContent>
       </Card>
     </div>

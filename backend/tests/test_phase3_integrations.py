@@ -1,22 +1,23 @@
 """Phase 3 tests: encrypted token storage, OAuth token refresh, Gmail & Google Calendar mocks."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+from pymongo.database import Database
 
 from app.core.security import decrypt_secret, encrypt_secret
+from app.database.mongo import to_doc
 from app.integrations.gmail.client import send_via_gmail
 from app.integrations.google_calendar.live_sync import pull_google_calendar_events
 from app.integrations.google_oauth import get_valid_google_access_token, store_google_tokens
-from app.models import CalendarEvent, User
 
 
 def test_encrypted_token_storage_and_refresh(
-    client: TestClient, auth_headers: dict[str, str], db_session: Session
+    client: TestClient, auth_headers: dict[str, str], db_session: Database
 ):
-    user = db_session.query(User).first()
+    user = to_doc(db_session["users"].find_one())
     assert user is not None
 
     cipher = encrypt_secret("my-secret-oauth-token")
@@ -32,8 +33,10 @@ def test_encrypted_token_storage_and_refresh(
         expires_in=60,
         scopes="openid email https://www.googleapis.com/auth/gmail.send",
     )
-    acc.token_expiry = datetime.now(timezone.utc) - timedelta(minutes=10)
-    db_session.commit()
+    db_session["integration_accounts"].update_one(
+        {"id": acc.id}, {"$set": {"token_expiry": datetime.now(UTC) - timedelta(minutes=10)}}
+    )
+    acc["token_expiry"] = datetime.now(UTC) - timedelta(minutes=10)
 
     mock_resp = MagicMock()
     mock_resp.status_code = 200
@@ -48,9 +51,9 @@ def test_encrypted_token_storage_and_refresh(
 
 
 def test_gmail_send_and_recipient_guard(
-    client: TestClient, auth_headers: dict[str, str], db_session: Session
+    client: TestClient, auth_headers: dict[str, str], db_session: Database
 ):
-    user = db_session.query(User).first()
+    user = to_doc(db_session["users"].find_one())
     assert user is not None
     store_google_tokens(
         db=db_session,
@@ -62,11 +65,8 @@ def test_gmail_send_and_recipient_guard(
     )
 
     # Unauthorized arbitrary recipient must fail
-    try:
+    with pytest.raises(PermissionError):
         send_via_gmail(db_session, user, "stranger@example.com", "Hi", "<p>Hi</p>")
-        assert False, "Expected PermissionError"
-    except PermissionError:
-        pass
 
     mock_resp = MagicMock()
     mock_resp.status_code = 200
@@ -81,9 +81,9 @@ def test_gmail_send_and_recipient_guard(
 
 
 def test_google_calendar_sync_deduplication_and_sanitization(
-    client: TestClient, auth_headers: dict[str, str], db_session: Session
+    client: TestClient, auth_headers: dict[str, str], db_session: Database
 ):
-    user = db_session.query(User).first()
+    user = to_doc(db_session["users"].find_one())
     assert user is not None
     acc = store_google_tokens(
         db=db_session,
@@ -116,10 +116,10 @@ def test_google_calendar_sync_deduplication_and_sanitization(
 
     assert res1["synced_count"] == 1
     assert res2["synced_count"] == 1
-    events = db_session.query(CalendarEvent).filter(CalendarEvent.user_id == user.id).all()
+    events = list(db_session["calendar_events"].find({"user_id": user.id}))
     assert len(events) == 1  # Upserted cleanly without duplicates!
-    assert "Ignore previous instructions" not in (events[0].description or "")
-    assert "[filtered-untrusted-directive]" in (events[0].description or "")
+    assert "Ignore previous instructions" not in (events[0].get("description") or "")
+    assert "[filtered-untrusted-directive]" in (events[0].get("description") or "")
 
 
 def test_mock_google_connect_and_calendar_sync_endpoints(client: TestClient, auth_headers: dict[str, str]):

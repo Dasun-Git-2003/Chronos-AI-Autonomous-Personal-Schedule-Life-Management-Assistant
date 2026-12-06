@@ -2,10 +2,12 @@
 
 import base64
 import hashlib
+import hmac
 import re
+import secrets
 import time
 from collections import defaultdict, deque
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
@@ -51,10 +53,37 @@ def decrypt_secret(ciphertext: str) -> str:
         raise ValueError("Unable to decrypt stored token") from exc
 
 
+def hash_password(password: str) -> str:
+    """Hash a password using PBKDF2-HMAC-SHA256 with a random 16-byte salt."""
+    salt = secrets.token_bytes(16)
+    iterations = 310_000
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    salt_b64 = base64.urlsafe_b64encode(salt).decode("ascii")
+    dk_b64 = base64.urlsafe_b64encode(dk).decode("ascii")
+    return f"pbkdf2_sha256${iterations}${salt_b64}${dk_b64}"
+
+
+def verify_password(password: str, stored_hash: str | None) -> bool:
+    """Verify a plaintext password against a stored PBKDF2-HMAC-SHA256 hash."""
+    if not stored_hash:
+        return False
+    try:
+        algo, iter_str, salt_b64, dk_b64 = stored_hash.split("$", 3)
+        if algo != "pbkdf2_sha256":
+            return False
+        iterations = int(iter_str)
+        salt = base64.urlsafe_b64decode(salt_b64.encode("ascii"))
+        expected = base64.urlsafe_b64decode(dk_b64.encode("ascii"))
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
 def create_access_token(subject: str, extra_claims: dict[str, Any] | None = None, expires_minutes: int | None = None) -> str:
     settings = get_settings()
     expire_delta = timedelta(minutes=expires_minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload: dict[str, Any] = {
         "sub": subject,
         "iat": int(now.timestamp()),

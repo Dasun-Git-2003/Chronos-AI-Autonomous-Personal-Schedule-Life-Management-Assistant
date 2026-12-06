@@ -11,7 +11,7 @@ from app.models.automation import (
 )
 from app.models.calendar import CalendarEvent
 from app.models.life import Contact, Goal, SpecialEvent
-from app.models.task import Category, DEFAULT_CATEGORIES, Task, TaskDependency
+from app.models.task import DEFAULT_CATEGORIES, Category, Task, TaskDependency
 from app.models.user import IntegrationAccount, User, UserPreference
 
 __all__ = [

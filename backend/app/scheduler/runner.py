@@ -9,8 +9,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.database.base import Base
-from app.database.session import SessionLocal, engine
+from app.database.session import SessionLocal, init_database
 from app.scheduler.jobs import (
     run_calendar_sync_sweep,
     run_due_email_briefings,
@@ -43,8 +42,7 @@ def main() -> None:
         logger.info("SCHEDULER_ENABLED=false; exiting scheduler process.")
         return
 
-    if settings.APP_ENV in ("development", "test"):
-        Base.metadata.create_all(bind=engine)
+    init_database()
 
     scheduler = BackgroundScheduler(timezone="UTC")
     scheduler.add_job(_tick_reminders, "interval", minutes=15, id="reminder_sweep", max_instances=1)
@@ -62,9 +60,8 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _shutdown)
 
     scheduler.start()
-    logger.info("Chronos AI dedicated scheduler started.")
+    logger.info("Chronos AI dedicated scheduler started (MongoDB backend).")
 
-    # Missed-job recovery check on startup
     _tick_reminders()
     _tick_emails()
 

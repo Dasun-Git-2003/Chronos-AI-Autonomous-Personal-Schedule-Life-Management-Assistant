@@ -1,80 +1,90 @@
-"""Calendar event CRUD, overlap conflict detection, and deterministic free-slot calculation."""
+"""Calendar event CRUD, overlap conflict detection, and deterministic free-slot calculation (MongoDB)."""
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo import ASCENDING
+from pymongo.database import Database
 
-from app.models import CalendarEvent, UserPreference
+from app.database.mongo import Doc, ensure_utc, new_id, to_doc, to_docs, utcnow
 from app.schemas.domain import CalendarEventCreate, CalendarEventUpdate, FreeSlotOut
 from app.utils.dates import get_zone, local_day_bounds_utc, parse_hhmm
 
 
-def create_calendar_event(db: Session, user_id: str, payload: CalendarEventCreate) -> CalendarEvent:
+def create_calendar_event(db: Database, user_id: str, payload: CalendarEventCreate) -> Doc:
     if payload.end_time <= payload.start_time:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Event end_time must be after start_time",
         )
-    ev = CalendarEvent(user_id=user_id, source="internal", sync_status="local", **payload.model_dump())
-    db.add(ev)
-    db.commit()
-    db.refresh(ev)
-    return ev
+    now = utcnow()
+    cid = new_id()
+    data = payload.model_dump()
+    data["start_time"] = ensure_utc(data["start_time"])
+    data["end_time"] = ensure_utc(data["end_time"])
+    doc = {
+        "_id": cid,
+        "id": cid,
+        "user_id": user_id,
+        "source": "internal",
+        "external_event_id": None,
+        "sync_status": "local",
+        **data,
+        "created_at": now,
+        "updated_at": now,
+    }
+    db["calendar_events"].insert_one(doc)
+    return to_doc(doc)  # type: ignore[return-value]
 
 
 def list_calendar_events(
-    db: Session,
+    db: Database,
     user_id: str,
     start_dt: datetime | None = None,
     end_dt: datetime | None = None,
-) -> list[CalendarEvent]:
-    stmt = select(CalendarEvent).where(CalendarEvent.user_id == user_id)
+) -> list[Doc]:
+    query: dict = {"user_id": user_id}
     if start_dt:
-        stmt = stmt.where(CalendarEvent.end_time >= start_dt)
+        query["end_time"] = {"$gte": ensure_utc(start_dt)}
     if end_dt:
-        stmt = stmt.where(CalendarEvent.start_time <= end_dt)
-    stmt = stmt.order_by(CalendarEvent.start_time.asc())
-    return list(db.scalars(stmt).all())
+        query["start_time"] = {"$lte": ensure_utc(end_dt)}
+    docs = list(db["calendar_events"].find(query).sort([("start_time", ASCENDING)]))
+    return to_docs(docs)
 
 
 def update_calendar_event(
-    db: Session, user_id: str, event_id: str, payload: CalendarEventUpdate
-) -> CalendarEvent:
-    ev = db.scalar(
-        select(CalendarEvent).where(CalendarEvent.id == event_id, CalendarEvent.user_id == user_id)
-    )
+    db: Database, user_id: str, event_id: str, payload: CalendarEventUpdate
+) -> Doc:
+    ev = db["calendar_events"].find_one({"id": event_id, "user_id": user_id})
     if not ev:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Calendar event not found")
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(ev, k, v)
-    if ev.end_time <= ev.start_time:
+    updates = payload.model_dump(exclude_unset=True)
+    if "start_time" in updates:
+        updates["start_time"] = ensure_utc(updates["start_time"])
+    if "end_time" in updates:
+        updates["end_time"] = ensure_utc(updates["end_time"])
+    merged_s = ensure_utc(updates.get("start_time", ev["start_time"]))
+    merged_e = ensure_utc(updates.get("end_time", ev["end_time"]))
+    if merged_s and merged_e and merged_e <= merged_s:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="end_time must follow start_time")
-    db.commit()
-    db.refresh(ev)
-    return ev
+    updates["updated_at"] = utcnow()
+    db["calendar_events"].update_one({"id": event_id, "user_id": user_id}, {"$set": updates})
+    return to_doc(db["calendar_events"].find_one({"id": event_id, "user_id": user_id}))  # type: ignore[return-value]
 
 
-def delete_calendar_event(db: Session, user_id: str, event_id: str) -> None:
-    ev = db.scalar(
-        select(CalendarEvent).where(CalendarEvent.id == event_id, CalendarEvent.user_id == user_id)
-    )
-    if not ev:
+def delete_calendar_event(db: Database, user_id: str, event_id: str) -> None:
+    res = db["calendar_events"].delete_one({"id": event_id, "user_id": user_id})
+    if res.deleted_count == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Calendar event not found")
-    db.delete(ev)
-    db.commit()
 
 
-def detect_conflicts(
-    events: list[tuple[datetime, datetime, str]],
-) -> list[dict[str, str]]:
+def detect_conflicts(events: list[tuple[datetime, datetime, str]]) -> list[dict[str, str]]:
     """Detect overlapping intervals in a list of (start, end, title)."""
     normalized = sorted(
         [
             (
-                s if s.tzinfo else s.replace(tzinfo=timezone.utc),
-                e if e.tzinfo else e.replace(tzinfo=timezone.utc),
+                s if s.tzinfo else s.replace(tzinfo=UTC),
+                e if e.tzinfo else e.replace(tzinfo=UTC),
                 title,
             )
             for s, e, title in events
@@ -98,7 +108,7 @@ def detect_conflicts(
 
 
 def find_free_slots(
-    db: Session,
+    db: Database,
     user_id: str,
     target_date: date,
     tz_name: str,
@@ -106,16 +116,16 @@ def find_free_slots(
     respect_working_hours: bool = False,
 ) -> list[FreeSlotOut]:
     """Deterministically compute open time slots on target_date."""
-    pref = db.scalar(select(UserPreference).where(UserPreference.user_id == user_id))
-    wake_t = parse_hhmm(pref.wake_up_time) if pref else time(6, 0)
-    sleep_t = parse_hhmm(pref.sleep_time) if pref else time(22, 30)
+    pref = db["user_preferences"].find_one({"user_id": user_id})
+    wake_t = parse_hhmm(pref["wake_up_time"]) if pref else time(6, 0)
+    sleep_t = parse_hhmm(pref["sleep_time"]) if pref else time(22, 30)
     if respect_working_hours and pref:
-        wake_t = parse_hhmm(pref.working_hours_start)
-        sleep_t = parse_hhmm(pref.working_hours_end)
+        wake_t = parse_hhmm(pref["working_hours_start"])
+        sleep_t = parse_hhmm(pref["working_hours_end"])
 
     zone = get_zone(tz_name)
-    window_start = datetime.combine(target_date, wake_t, tzinfo=zone).astimezone(timezone.utc)
-    window_end = datetime.combine(target_date, sleep_t, tzinfo=zone).astimezone(timezone.utc)
+    window_start = datetime.combine(target_date, wake_t, tzinfo=zone).astimezone(UTC)
+    window_end = datetime.combine(target_date, sleep_t, tzinfo=zone).astimezone(UTC)
     if window_end <= window_start:
         window_end += timedelta(days=1)
 
@@ -124,10 +134,12 @@ def find_free_slots(
 
     busy: list[tuple[datetime, datetime]] = []
     for ev in events:
-        if ev.all_day:
+        if ev.get("all_day"):
             continue
-        s = ev.start_time if ev.start_time.tzinfo else ev.start_time.replace(tzinfo=timezone.utc)
-        e = ev.end_time if ev.end_time.tzinfo else ev.end_time.replace(tzinfo=timezone.utc)
+        s = ensure_utc(ev["start_time"])
+        e = ensure_utc(ev["end_time"])
+        if not s or not e:
+            continue
         clamped_s = max(s, window_start)
         clamped_e = min(e, window_end)
         if clamped_e > clamped_s:

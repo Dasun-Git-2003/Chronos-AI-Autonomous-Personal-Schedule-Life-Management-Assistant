@@ -2,19 +2,18 @@
 
 import jwt
 from fastapi import Cookie, Depends, Header, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.database import Database
 
 from app.core.security import decode_access_token
+from app.database.mongo import Doc, to_doc
 from app.database.session import get_db
-from app.models import User
 
 
 def get_current_user(
     authorization: str | None = Header(default=None),
     chronos_session: str | None = Cookie(default=None),
-    db: Session = Depends(get_db),
-) -> User:
+    db: Database = Depends(get_db),
+) -> Doc:
     token: str | None = None
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1].strip()
@@ -38,7 +37,7 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
         ) from exc
 
-    user = db.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
+    user = to_doc(db["users"].find_one({"id": user_id, "is_active": True}))
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     return user

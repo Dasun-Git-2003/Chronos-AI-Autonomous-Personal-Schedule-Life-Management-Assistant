@@ -1,6 +1,6 @@
-"""System health and readiness endpoints."""
+"""System health and readiness endpoints (MongoDB)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
@@ -18,10 +18,12 @@ def health_check():
         "status": "ok",
         "app": settings.APP_NAME,
         "environment": settings.APP_ENV,
+        "database_engine": "mongodb",
+        "database_name": settings.MONGODB_DB_NAME,
         "ai_mode": settings.AI_MODE,
         "email_provider": settings.EMAIL_PROVIDER,
         "calendar_provider": settings.CALENDAR_PROVIDER,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
 
@@ -33,4 +35,4 @@ def readiness_check():
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"status": "not_ready", "database": "unreachable"},
         )
-    return {"status": "ready", "database": "connected"}
+    return {"status": "ready", "database": "mongodb_connected"}

@@ -1,17 +1,17 @@
-"""Email rendering, idempotent delivery logging, and mock/Gmail dispatch."""
+"""Email rendering, idempotent delivery logging, and mock/Gmail dispatch (MongoDB)."""
 
 import hashlib
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo import DESCENDING
+from pymongo.database import Database
 
 from app.core.config import get_settings
-from app.models import CalendarEvent, EmailLog, Goal, Task, User
+from app.database.mongo import Doc, ensure_utc, new_id, to_doc, utcnow
 from app.services.calendar_service import find_free_slots, list_calendar_events
 from app.services.planning_service import generate_daily_plan, get_daily_plan
 from app.services.special_event_service import list_special_events
@@ -39,8 +39,8 @@ def _format_local_range(start_iso: str, end_iso: str, tz_name: str) -> str:
 
 
 def render_daily_briefing(
-    db: Session,
-    user: User,
+    db: Database,
+    user: Doc,
     target_date: date | None = None,
     ai_recommendations: list[str] | None = None,
 ) -> tuple[str, str, str]:
@@ -59,13 +59,11 @@ def render_daily_briefing(
     future_special = [ev for ev in special_upcoming if (ev.days_remaining or 0) > 0]
 
     pending_tasks = list(
-        db.scalars(
-            select(Task)
-            .where(Task.user_id == user.id, Task.status.in_(["Pending", "Scheduled", "In Progress"]))
-            .order_by(Task.priority_score.desc())
-        ).all()
+        db["tasks"]
+        .find({"user_id": user.id, "status": {"$in": ["Pending", "Scheduled", "In Progress"]}})
+        .sort([("priority_score", DESCENDING)])
     )
-    high_priority = [t for t in pending_tasks if t.priority in ("Critical", "High")][:6]
+    high_priority = [to_doc(t) for t in pending_tasks if t.get("priority") in ("Critical", "High")][:6]
 
     schedule_view = [
         {
@@ -73,7 +71,7 @@ def render_daily_briefing(
             "block_type": b.get("block_type", "task"),
             "local_time_range": _format_local_range(str(b["start_time"]), str(b["end_time"]), user.timezone),
         }
-        for b in (plan.generated_schedule or [])
+        for b in (plan.get("generated_schedule") or [])
     ]
 
     free_view = [
@@ -103,7 +101,9 @@ def render_daily_briefing(
         "formatted_date": formatted_date,
         "timezone": user.timezone,
         "overview": {
-            "scheduled_count": len([b for b in (plan.generated_schedule or []) if b.get("block_type") == "task"]),
+            "scheduled_count": len(
+                [b for b in (plan.get("generated_schedule") or []) if b.get("block_type") == "task"]
+            ),
             "high_priority_count": len(high_priority),
             "overdue_count": len(overdue),
             "free_minutes": sum(s.duration_minutes for s in free_slots),
@@ -115,7 +115,7 @@ def render_daily_briefing(
         "overdue_tasks": overdue[:5],
         "upcoming_special_events": future_special[:6],
         "free_slots": free_view,
-        "recommendations": ai_recommendations or plan.ai_recommendations or [],
+        "recommendations": ai_recommendations or plan.get("ai_recommendations") or [],
         "motivational_message": "Small focused blocks compound into extraordinary progress.",
         "dashboard_url": settings.FRONTEND_URL,
     }
@@ -125,20 +125,22 @@ def render_daily_briefing(
     return subject, html_body, text_body
 
 
-def render_evening_summary(db: Session, user: User, target_date: date | None = None) -> tuple[str, str]:
+def render_evening_summary(db: Database, user: Doc, target_date: date | None = None) -> tuple[str, str]:
     settings = get_settings()
     today = target_date or local_today(user.timezone)
     start_utc, end_utc = local_day_bounds_utc(today, user.timezone)
 
-    all_tasks = list(db.scalars(select(Task).where(Task.user_id == user.id, Task.parent_task_id.is_(None))).all())
+    all_tasks = list(db["tasks"].find({"user_id": user.id, "parent_task_id": None}))
     completed_today = [
-        t
+        to_doc(t)
         for t in all_tasks
-        if t.status == "Completed"
-        and t.completed_at
-        and start_utc <= (t.completed_at if t.completed_at.tzinfo else t.completed_at.replace(tzinfo=timezone.utc)) < end_utc
+        if t.get("status") == "Completed"
+        and t.get("completed_at")
+        and start_utc <= ensure_utc(t["completed_at"]) < end_utc  # type: ignore[operator]
     ]
-    remaining = [t for t in all_tasks if t.status in ("Pending", "Scheduled", "In Progress", "Overdue")]
+    remaining = [
+        to_doc(t) for t in all_tasks if t.get("status") in ("Pending", "Scheduled", "In Progress", "Overdue")
+    ]
     total = len(completed_today) + len(remaining)
     completion_rate = round((len(completed_today) / total) * 100) if total else 100
 
@@ -172,17 +174,17 @@ def render_evening_summary(db: Session, user: User, target_date: date | None = N
     return subject, html_body
 
 
-def render_weekly_report(db: Session, user: User, target_date: date | None = None) -> tuple[str, str]:
+def render_weekly_report(db: Database, user: Doc, target_date: date | None = None) -> tuple[str, str]:
     settings = get_settings()
     today = target_date or local_today(user.timezone)
     week_start = today - timedelta(days=6)
-    all_tasks = list(db.scalars(select(Task).where(Task.user_id == user.id, Task.parent_task_id.is_(None))).all())
-    completed = [t for t in all_tasks if t.status == "Completed"]
-    incomplete = [t for t in all_tasks if t.status not in ("Completed", "Cancelled")]
+    all_tasks = list(db["tasks"].find({"user_id": user.id, "parent_task_id": None}))
+    completed = [t for t in all_tasks if t.get("status") == "Completed"]
+    incomplete = [t for t in all_tasks if t.get("status") not in ("Completed", "Cancelled")]
     total = len(completed) + len(incomplete)
     rate = round((len(completed) / total) * 100) if total else 0
 
-    goals = list(db.scalars(select(Goal).where(Goal.user_id == user.id)).all())
+    goals = [to_doc(g) for g in db["goals"].find({"user_id": user.id})]
     upcoming_special = list_special_events(db, user.id, user.timezone, within_days=14, ref_date=today)
     insights = [
         f"You completed {len(completed)} task(s) with an overall completion rate of {rate}%.",
@@ -203,80 +205,103 @@ def render_weekly_report(db: Session, user: User, target_date: date | None = Non
 
 
 def send_authorized_email(
-    db: Session,
-    user: User,
+    db: Database,
+    user: Doc,
     email_type: str,
     subject: str,
     html_body: str,
     text_body: str | None = None,
     idempotency_key: str | None = None,
     force: bool = False,
-) -> EmailLog:
-    """
-    Send an email strictly to the authenticated user's verified email address.
-    Enforces idempotency unless force=True (for manual test/resend).
-    """
+) -> Doc:
+    """Send email strictly to the verified user's email address with idempotency protection."""
     settings = get_settings()
     recipient = user.email
     idem_key = idempotency_key or make_idempotency_key(email_type, user.id, str(uuid4()))
 
     if not force:
-        existing = db.scalar(
-            select(EmailLog).where(EmailLog.user_id == user.id, EmailLog.idempotency_key == idem_key)
-        )
-        if existing and existing.delivery_status in ("sent", "mock_sent"):
-            return existing
+        existing = db["email_logs"].find_one({"user_id": user.id, "idempotency_key": idem_key})
+        if existing and existing.get("delivery_status") in ("sent", "mock_sent"):
+            return to_doc(existing)  # type: ignore[return-value]
 
-    log = EmailLog(
-        user_id=user.id,
-        recipient=recipient,
-        subject=subject,
-        email_type=email_type,
-        delivery_status="queued",
-        idempotency_key=idem_key if not force else f"{idem_key}-{uuid4().hex[:8]}",
-        html_body=html_body,
-    )
-    db.add(log)
-    db.flush()
+    now = utcnow()
+    eid = new_id()
+    stored_idem = idem_key if not force else f"{idem_key}-{uuid4().hex[:8]}"
+    doc: dict = {
+        "_id": eid,
+        "id": eid,
+        "user_id": user.id,
+        "recipient": recipient,
+        "subject": subject,
+        "email_type": email_type,
+        "delivery_status": "queued",
+        "idempotency_key": stored_idem,
+        "provider_message_id": None,
+        "error_message": None,
+        "html_body": html_body,
+        "sent_at": None,
+        "created_at": now,
+    }
+    db["email_logs"].insert_one(doc)
 
     if settings.EMAIL_PROVIDER == "mock":
-        log.delivery_status = "mock_sent"
-        log.provider_message_id = f"mock-{uuid4().hex[:12]}"
-        log.sent_at = datetime.now(timezone.utc)
+        doc["delivery_status"] = "mock_sent"
+        doc["provider_message_id"] = f"mock-{uuid4().hex[:12]}"
+        doc["sent_at"] = utcnow()
         logger.info("Mock email recorded: type=%s user=%s subject=%s", email_type, user.id, subject)
+    elif settings.EMAIL_PROVIDER == "smtp":
+        try:
+            from app.integrations.smtp.client import send_via_smtp
+
+            msg_id = send_via_smtp(user, recipient, subject, html_body, text_body or "")
+            doc["delivery_status"] = "sent"
+            doc["provider_message_id"] = msg_id
+            doc["sent_at"] = utcnow()
+            logger.info("SMTP email sent: type=%s user=%s msg_id=%s", email_type, user.id, msg_id)
+        except Exception as exc:
+            doc["delivery_status"] = "failed"
+            doc["error_message"] = str(exc)[:500]
+            logger.exception("SMTP email delivery failed for user=%s type=%s", user.id, email_type)
     else:
         try:
             from app.integrations.gmail.client import send_via_gmail
 
             msg_id = send_via_gmail(db, user, recipient, subject, html_body, text_body or "")
-            log.delivery_status = "sent"
-            log.provider_message_id = msg_id
-            log.sent_at = datetime.now(timezone.utc)
+            doc["delivery_status"] = "sent"
+            doc["provider_message_id"] = msg_id
+            doc["sent_at"] = utcnow()
         except Exception as exc:
-            log.delivery_status = "failed"
-            log.error_message = str(exc)[:500]
+            doc["delivery_status"] = "failed"
+            doc["error_message"] = str(exc)[:500]
             logger.exception("Email delivery failed for user=%s type=%s", user.id, email_type)
 
-    db.commit()
-    db.refresh(log)
-    return log
+    db["email_logs"].update_one(
+        {"id": eid},
+        {
+            "$set": {
+                "delivery_status": doc["delivery_status"],
+                "provider_message_id": doc["provider_message_id"],
+                "error_message": doc["error_message"],
+                "sent_at": doc["sent_at"],
+            }
+        },
+    )
+    return to_doc(doc)  # type: ignore[return-value]
 
 
 def send_daily_briefing_for_user(
-    db: Session,
-    user: User,
+    db: Database,
+    user: Doc,
     target_date: date | None = None,
     force: bool = False,
     ai_recommendations: list[str] | None = None,
-) -> EmailLog:
+) -> Doc:
     today = target_date or local_today(user.timezone)
     idem = make_idempotency_key("daily_briefing", user.id, today.isoformat())
     if not force:
-        existing = db.scalar(
-            select(EmailLog).where(EmailLog.user_id == user.id, EmailLog.idempotency_key == idem)
-        )
-        if existing and existing.delivery_status in ("sent", "mock_sent"):
-            return existing
+        existing = db["email_logs"].find_one({"user_id": user.id, "idempotency_key": idem})
+        if existing and existing.get("delivery_status") in ("sent", "mock_sent"):
+            return to_doc(existing)  # type: ignore[return-value]
 
     subject, html_body, text_body = render_daily_briefing(
         db, user, target_date=today, ai_recommendations=ai_recommendations
@@ -294,8 +319,8 @@ def send_daily_briefing_for_user(
 
 
 def send_evening_summary_for_user(
-    db: Session, user: User, target_date: date | None = None, force: bool = False
-) -> EmailLog:
+    db: Database, user: Doc, target_date: date | None = None, force: bool = False
+) -> Doc:
     today = target_date or local_today(user.timezone)
     idem = make_idempotency_key("evening_summary", user.id, today.isoformat())
     subject, html_body = render_evening_summary(db, user, target_date=today)
@@ -311,8 +336,8 @@ def send_evening_summary_for_user(
 
 
 def send_weekly_report_for_user(
-    db: Session, user: User, target_date: date | None = None, force: bool = False
-) -> EmailLog:
+    db: Database, user: Doc, target_date: date | None = None, force: bool = False
+) -> Doc:
     today = target_date or local_today(user.timezone)
     iso_year, iso_week, _ = today.isocalendar()
     idem = make_idempotency_key("weekly_report", user.id, f"{iso_year}-W{iso_week:02d}")

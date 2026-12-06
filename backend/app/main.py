@@ -9,17 +9,14 @@ from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.security import RateLimitMiddleware, SecurityHeadersMiddleware
-from app.database.base import Base
-from app.database.session import engine
-import app.models  # noqa: F401
+from app.database.session import init_database
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     configure_logging(settings.LOG_LEVEL)
-    if settings.APP_ENV in ("development", "test"):
-        Base.metadata.create_all(bind=engine)
+    init_database()
     yield
 
 

@@ -1,68 +1,92 @@
-"""LangGraph Conversational Assistant workflow with memory, tool routing, and HITL approval."""
+"""LangGraph Conversational Assistant workflow with memory, multi-action routing, and HITL approval."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
-from sqlalchemy.orm import Session
+from pymongo.database import Database
 
-from app.agents.llm_client import ParsedIntent, classify_user_intent
+from app.agents.llm_client import AgentExecutionPlan, plan_user_request
 from app.agents.memory_agent import MemoryAgent
 from app.agents.state import ChronosAgentState
 from app.agents.supervisor import SupervisorAgent
-from app.models import Conversation, ConversationMessage, User
+from app.database.mongo import Doc, new_id, to_doc, utcnow
 
 
 def run_conversational_workflow(
-    db: Session,
-    user: User,
+    db: Database,
+    user: Doc,
     message: str,
     conversation_id: str | None = None,
 ) -> dict:
-    """Execute the typed LangGraph conversational workflow and persist conversation state."""
+    """Execute the typed LangGraph conversational workflow and persist conversation state in MongoDB."""
+    now = utcnow()
+    conv = None
     if conversation_id:
-        conv = db.get(Conversation, conversation_id)
-        if not conv or conv.user_id != user.id:
-            conv = Conversation(user_id=user.id, title=message[:60])
-            db.add(conv)
-            db.commit()
-            db.refresh(conv)
+        conv = db["conversations"].find_one({"id": conversation_id, "user_id": user.id})
+    if conv is None:
+        cid = new_id()
+        conv = {
+            "_id": cid,
+            "id": cid,
+            "user_id": user.id,
+            "title": message[:60],
+            "created_at": now,
+            "updated_at": now,
+        }
+        db["conversations"].insert_one(conv)
     else:
-        conv = Conversation(user_id=user.id, title=message[:60])
-        db.add(conv)
-        db.commit()
-        db.refresh(conv)
+        db["conversations"].update_one({"id": conv["id"]}, {"$set": {"updated_at": now}})
 
-    user_msg = ConversationMessage(
-        conversation_id=conv.id,
-        role="user",
-        content=message,
+    umid = new_id()
+    db["conversation_messages"].insert_one(
+        {
+            "_id": umid,
+            "id": umid,
+            "conversation_id": conv["id"],
+            "role": "user",
+            "content": message,
+            "tool_calls": None,
+            "structured_cards": None,
+            "pending_approval": None,
+            "created_at": now,
+        }
     )
-    db.add(user_msg)
-    db.commit()
 
-    parsed_holder: dict[str, ParsedIntent] = {}
+    plan_holder: dict[str, AgentExecutionPlan] = {}
 
     def node_load_memory(state: ChronosAgentState) -> ChronosAgentState:
         memories = MemoryAgent.load_memories(db, user.id)
         return {"memories": memories}
 
-    def node_classify_intent(state: ChronosAgentState) -> ChronosAgentState:
-        parsed = classify_user_intent(state["user_message"], state["timezone"])
-        parsed_holder["parsed"] = parsed
+    def node_plan_actions(state: ChronosAgentState) -> ChronosAgentState:
+        plan = plan_user_request(
+            state["user_message"],
+            state["timezone"],
+            memories=state.get("memories"),
+        )
+        plan_holder["plan"] = plan
+        primary_intent = (
+            "security_block"
+            if plan.security_blocked
+            else "clarify"
+            if (plan.clarification_question and not plan.actions)
+            else (plan.actions[0].action if plan.actions else "general_chat")
+        )
+        needs_approval = any(a.requires_approval for a in plan.actions)
         return {
-            "intent": parsed.intent,
-            "missing_info_question": parsed.clarification_question,
-            "approval_status": "pending" if parsed.requires_approval else "not_required",
+            "intent": primary_intent,
+            "missing_info_question": plan.clarification_question,
+            "approval_status": "pending" if needs_approval else "not_required",
         }
 
     def node_execute_supervisor(state: ChronosAgentState) -> ChronosAgentState:
-        parsed = parsed_holder["parsed"]
-        result = SupervisorAgent.route_and_execute(
+        plan = plan_holder["plan"]
+        result = SupervisorAgent.execute_plan(
             db,
             user,
-            parsed,
+            plan,
             approved=False,
             execution_id=state["execution_id"],
         )
@@ -75,11 +99,11 @@ def run_conversational_workflow(
 
     graph_builder = StateGraph(ChronosAgentState)
     graph_builder.add_node("load_memory", node_load_memory)
-    graph_builder.add_node("classify_intent", node_classify_intent)
+    graph_builder.add_node("plan_actions", node_plan_actions)
     graph_builder.add_node("execute_supervisor", node_execute_supervisor)
     graph_builder.add_edge(START, "load_memory")
-    graph_builder.add_edge("load_memory", "classify_intent")
-    graph_builder.add_edge("classify_intent", "execute_supervisor")
+    graph_builder.add_edge("load_memory", "plan_actions")
+    graph_builder.add_edge("plan_actions", "execute_supervisor")
     graph_builder.add_edge("execute_supervisor", END)
 
     checkpointer = MemorySaver()
@@ -91,32 +115,33 @@ def run_conversational_workflow(
             "execution_id": exec_id,
             "workflow_name": "conversational",
             "user_id": user.id,
-            "conversation_id": conv.id,
+            "conversation_id": conv["id"],
             "timezone": user.timezone,
-            "current_time_utc": datetime.now(timezone.utc).isoformat(),
+            "current_time_utc": datetime.now(UTC).isoformat(),
             "user_message": message,
         },
-        config={"configurable": {"thread_id": conv.id}},
+        config={"configurable": {"thread_id": conv["id"]}},
     )
 
-    asst_msg = ConversationMessage(
-        conversation_id=conv.id,
-        role="assistant",
-        content=final_state.get("assistant_response", ""),
-        tool_calls=final_state.get("proposed_tool_calls") or [],
-        structured_cards=final_state.get("structured_cards") or [],
-        pending_approval=final_state.get("pending_approval"),
-    )
-    db.add(asst_msg)
-    db.commit()
-    db.refresh(asst_msg)
+    amid = new_id()
+    pending = final_state.get("pending_approval")
+    if pending is not None:
+        pending = {**pending, "message_id": amid}
 
-    if asst_msg.pending_approval is not None:
-        asst_msg.pending_approval = {**asst_msg.pending_approval, "message_id": asst_msg.id}
-        db.commit()
-        db.refresh(asst_msg)
+    asst_doc = {
+        "_id": amid,
+        "id": amid,
+        "conversation_id": conv["id"],
+        "role": "assistant",
+        "content": final_state.get("assistant_response", ""),
+        "tool_calls": final_state.get("proposed_tool_calls") or [],
+        "structured_cards": final_state.get("structured_cards") or [],
+        "pending_approval": pending,
+        "created_at": utcnow(),
+    }
+    db["conversation_messages"].insert_one(asst_doc)
 
     return {
-        "conversation_id": conv.id,
-        "message": asst_msg,
+        "conversation_id": conv["id"],
+        "message": to_doc(asst_doc),
     }

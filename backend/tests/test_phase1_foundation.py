@@ -1,6 +1,6 @@
 """Phase 1 unit and integration tests: auth, tasks, special events, dates, and settings."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -52,7 +52,7 @@ def test_task_crud_subtasks_and_completion(client: TestClient, auth_headers: dic
     assert len(cats.json()) == 9
     edu_id = next(c["id"] for c in cats.json() if c["name"] == "Education")
 
-    soon_deadline = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+    soon_deadline = (datetime.now(UTC) + timedelta(hours=6)).isoformat()
     res = client.post(
         "/api/v1/tasks",
         headers=auth_headers,
@@ -94,7 +94,7 @@ def test_task_crud_subtasks_and_completion(client: TestClient, auth_headers: dic
 
 
 def test_priority_scoring_algorithm():
-    now = datetime(2026, 12, 5, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
     urgent_score, urgent_label = compute_priority_score(
         priority="High",
         deadline=now + timedelta(hours=4),

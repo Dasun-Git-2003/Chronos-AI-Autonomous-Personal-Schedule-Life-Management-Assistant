@@ -1,11 +1,11 @@
-"""Persistent personal memory agent with credential-exclusion guardrails."""
+"""Persistent personal memory agent with credential-exclusion guardrails (MongoDB)."""
 
 import re
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo import DESCENDING
+from pymongo.database import Database
 
-from app.models import UserMemory
+from app.database.mongo import new_id, utcnow
 
 FORBIDDEN_SECRET_PATTERNS = [
     re.compile(r"(password|passcode|pin|api[_\s]?key|oauth[_\s]?token|access[_\s]?token|secret[_\s]?key)", re.IGNORECASE),
@@ -21,27 +21,23 @@ class MemoryAgent:
     name = "memory_agent"
 
     @staticmethod
-    def load_memories(db: Session, user_id: str) -> list[dict]:
-        rows = db.scalars(
-            select(UserMemory)
-            .where(UserMemory.user_id == user_id)
-            .order_by(UserMemory.updated_at.desc())
-        ).all()
+    def load_memories(db: Database, user_id: str) -> list[dict]:
+        rows = db["user_memories"].find({"user_id": user_id}).sort([("updated_at", DESCENDING)])
         return [
             {
-                "id": m.id,
-                "memory_type": m.memory_type,
-                "memory_key": m.memory_key,
-                "memory_value": m.memory_value,
-                "source": m.source,
-                "confidence": m.confidence,
+                "id": m["id"],
+                "memory_type": m["memory_type"],
+                "memory_key": m["memory_key"],
+                "memory_value": m["memory_value"],
+                "source": m.get("source", "conversation"),
+                "confidence": float(m.get("confidence", 0.9)),
             }
             for m in rows
         ]
 
     @staticmethod
     def save_memory(
-        db: Session,
+        db: Database,
         user_id: str,
         memory_type: str,
         memory_key: str,
@@ -52,33 +48,42 @@ class MemoryAgent:
         if is_credential_content(memory_key) or is_credential_content(memory_value):
             raise ValueError("Credentials, passwords, API keys, and OAuth tokens cannot be stored in memory")
 
-        existing = db.scalar(
-            select(UserMemory).where(
-                UserMemory.user_id == user_id,
-                UserMemory.memory_type == memory_type,
-                UserMemory.memory_key == memory_key,
-            )
+        now = utcnow()
+        existing = db["user_memories"].find_one(
+            {"user_id": user_id, "memory_type": memory_type, "memory_key": memory_key}
         )
         if existing:
-            existing.memory_value = memory_value
-            existing.confidence = confidence
-            existing.source = source
-            mem = existing
-        else:
-            mem = UserMemory(
-                user_id=user_id,
-                memory_type=memory_type,
-                memory_key=memory_key,
-                memory_value=memory_value,
-                source=source,
-                confidence=confidence,
+            db["user_memories"].update_one(
+                {"id": existing["id"]},
+                {
+                    "$set": {
+                        "memory_value": memory_value,
+                        "confidence": confidence,
+                        "source": source,
+                        "updated_at": now,
+                    }
+                },
             )
-            db.add(mem)
-        db.commit()
-        db.refresh(mem)
+            mid = existing["id"]
+        else:
+            mid = new_id()
+            db["user_memories"].insert_one(
+                {
+                    "_id": mid,
+                    "id": mid,
+                    "user_id": user_id,
+                    "memory_type": memory_type,
+                    "memory_key": memory_key,
+                    "memory_value": memory_value,
+                    "source": source,
+                    "confidence": confidence,
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
         return {
-            "id": mem.id,
-            "memory_type": mem.memory_type,
-            "memory_key": mem.memory_key,
-            "memory_value": mem.memory_value,
+            "id": mid,
+            "memory_type": memory_type,
+            "memory_key": memory_key,
+            "memory_value": memory_value,
         }
