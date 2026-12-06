@@ -8,15 +8,19 @@ import pytest
 from fastapi.testclient import TestClient
 from pymongo.database import Database
 
-os.environ["APP_ENV"] = "test"
-os.environ.setdefault("AI_MODE", "mock")
-os.environ.setdefault("EMAIL_PROVIDER", "mock")
-os.environ.setdefault("CALENDAR_PROVIDER", "mock")
-os.environ.setdefault("ENABLE_DEV_AUTH", "true")
-
+from app.core.config import get_settings
 from app.database.mongo import ensure_mongo_indexes
 from app.database.session import get_db
 from app.main import create_app
+
+os.environ["APP_ENV"] = "test"
+os.environ["AI_MODE"] = "mock"
+os.environ["EMAIL_PROVIDER"] = "mock"
+os.environ["CALENDAR_PROVIDER"] = "mock"
+os.environ["ENABLE_DEV_AUTH"] = "true"
+os.environ["GOOGLE_CLIENT_ID"] = ""
+os.environ["GOOGLE_CLIENT_SECRET"] = ""
+get_settings.cache_clear()
 
 
 @pytest.fixture()

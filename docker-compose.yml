@@ -1,18 +1,14 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: chronos-postgres
+  mongo:
+    image: mongo:7
+    container_name: chronos-mongo
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-chronos}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chronos}
-      POSTGRES_DB: ${POSTGRES_DB:-chronos}
     volumes:
-      - chronos_pgdata:/var/lib/postgresql/data
+      - chronos_mongodata:/data/db
     ports:
-      - "5432:5432"
+      - "27017:27017"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chronos} -d ${POSTGRES_DB:-chronos}"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -24,12 +20,14 @@ services:
     container_name: chronos-backend
     restart: unless-stopped
     depends_on:
-      postgres:
+      mongo:
         condition: service_healthy
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-chronos}:${POSTGRES_PASSWORD:-chronos}@postgres:5432/${POSTGRES_DB:-chronos}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-chronos_ai}
       SCHEDULER_ENABLED: "false"
     ports:
       - "8000:8000"
@@ -49,9 +47,11 @@ services:
       backend:
         condition: service_healthy
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-chronos}:${POSTGRES_PASSWORD:-chronos}@postgres:5432/${POSTGRES_DB:-chronos}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-chronos_ai}
       SCHEDULER_ENABLED: "true"
     command: ["python", "-m", "app.scheduler.runner"]
 
@@ -68,4 +68,4 @@ services:
       - "5173:80"
 
 volumes:
-  chronos_pgdata:
+  chronos_mongodata:
