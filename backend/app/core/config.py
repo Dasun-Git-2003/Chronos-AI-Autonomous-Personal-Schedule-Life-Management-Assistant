@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
     BACKEND_URL: str = "http://localhost:8000"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGIN_REGEX: str = r"^https://chronos-ai-[a-z0-9-]+\.vercel\.app$"
     RATE_LIMIT_PER_MINUTE: int = 120
 
     @field_validator("DEFAULT_TIMEZONE")

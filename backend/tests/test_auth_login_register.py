@@ -102,3 +102,19 @@ def test_cors_preflight_allows_normalized_frontend_url():
         else:
             os.environ["FRONTEND_URL"] = prev
         get_settings.cache_clear()
+
+
+def test_cors_preflight_allows_vercel_preview_deployments():
+    app = create_app()
+    preview_origin = "https://chronos-ai-autonomous-personal-schedule-life-managem-n3gbxzwcf.vercel.app"
+    with TestClient(app) as tc:
+        resp = tc.options(
+            "/api/v1/auth/login",
+            headers={
+                "Origin": preview_origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type,authorization",
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.headers.get("access-control-allow-origin") == preview_origin
