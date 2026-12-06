@@ -137,8 +137,9 @@ jobs:
       - name: Install backend & frontend dependencies
         run: |
           pip install -r backend/requirements.txt
-          npm ci --prefix frontend
-          npx --prefix frontend playwright install --with-deps chromium
+          cd frontend
+          npm ci
+          npx playwright install --with-deps chromium
 
       - name: Start backend & frontend servers and run E2E suite
         env:
@@ -165,7 +166,8 @@ jobs:
             sleep 1
           done
 
-          E2E_BASE_URL=http://127.0.0.1:5173 npx --prefix frontend playwright test
+          cd frontend
+          E2E_BASE_URL=http://127.0.0.1:5173 npx playwright test --config=playwright.config.ts
 
       - name: Upload Playwright report on failure
         if: failure()

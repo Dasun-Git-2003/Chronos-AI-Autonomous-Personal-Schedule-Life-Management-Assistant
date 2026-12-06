@@ -10,6 +10,7 @@ test.describe("Chronos AI End-to-End Flow (Mock Mode)", () => {
     await page.getByRole("link", { name: "Log In" }).click();
     await page.getByRole("button", { name: /Demo Workspace/i }).click();
     const skipTour = page.getByRole("button", { name: /Skip Tour/i });
+    await skipTour.waitFor({ state: "visible", timeout: 10000 }).catch(() => undefined);
     if (await skipTour.isVisible()) {
       await skipTour.click();
     }
@@ -34,7 +35,7 @@ test.describe("Chronos AI End-to-End Flow (Mock Mode)", () => {
     await page.getByRole("link", { name: "AI Assistant" }).click();
     await page.getByPlaceholder(/Type a message/i).fill("What birthdays are coming up this month?");
     await page.getByRole("button", { name: /Send/i }).click();
-    await expect(page.getByText(/special dates|birthdays/i)).toBeVisible();
+    await expect(page.getByText(/Upcoming special dates|E2E Anniversary/i).first()).toBeVisible();
 
     // 5. Daily schedule generation
     await page.getByRole("link", { name: "My Schedule" }).click();
