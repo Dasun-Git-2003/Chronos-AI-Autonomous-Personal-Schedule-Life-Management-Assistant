@@ -1,4 +1,10 @@
-const API_BASE = import.meta.env.VITE_API_URL || "/api/v1";
+export function resolveApiBase(rawUrl: string | undefined = import.meta.env.VITE_API_URL): string {
+  const cleaned = (rawUrl || "").trim().replace(/\/+$/, "");
+  if (!cleaned) return "/api/v1";
+  return cleaned.endsWith("/api/v1") ? cleaned : `${cleaned}/api/v1`;
+}
+
+const API_BASE = resolveApiBase();
 
 const TOKEN_STORAGE_KEY = "chronos_access_token";
 

@@ -1,6 +1,11 @@
 """Authentication tests: user registration, password hashing, login, and credential isolation."""
 
+import os
+
 from fastapi.testclient import TestClient
+
+from app.core.config import get_settings
+from app.main import create_app
 
 
 def test_register_login_and_password_security(client: TestClient):
@@ -69,3 +74,31 @@ def test_register_login_and_password_security(client: TestClient):
     export_res = client.get("/api/v1/settings/export", headers={"Authorization": f"Bearer {token}"})
     assert export_res.status_code == 200
     assert "password_hash" not in export_res.json()["user"]
+
+
+def test_cors_preflight_allows_normalized_frontend_url():
+    prev = os.environ.get("FRONTEND_URL")
+    os.environ["FRONTEND_URL"] = "https://chronos-ai-autonomous-personal-sche.vercel.app/"
+    get_settings.cache_clear()
+    try:
+        app = create_app()
+        with TestClient(app) as tc:
+            resp = tc.options(
+                "/api/v1/auth/register",
+                headers={
+                    "Origin": "https://chronos-ai-autonomous-personal-sche.vercel.app",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type,authorization",
+                },
+            )
+            assert resp.status_code == 200
+            assert (
+                resp.headers.get("access-control-allow-origin")
+                == "https://chronos-ai-autonomous-personal-sche.vercel.app"
+            )
+    finally:
+        if prev is None:
+            os.environ.pop("FRONTEND_URL", None)
+        else:
+            os.environ["FRONTEND_URL"] = prev
+        get_settings.cache_clear()

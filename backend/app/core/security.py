@@ -156,7 +156,7 @@ class RateLimitMiddleware:
             return
 
         path = scope.get("path", "")
-        if path in {"/api/v1/health", "/api/v1/ready", "/docs", "/openapi.json"}:
+        if scope.get("method") == "OPTIONS" or path in {"/api/v1/health", "/api/v1/ready", "/docs", "/openapi.json"}:
             await self.app(scope, receive, send)
             return
 

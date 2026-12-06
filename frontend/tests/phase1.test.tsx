@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import App from "@/App";
+import { resolveApiBase } from "@/services/api";
 
 describe("Chronos AI Phase 1 Frontend", () => {
   it("renders Landing Page, navigates to Log In, and switches cleanly to Create Account", async () => {
@@ -28,5 +29,15 @@ describe("Chronos AI Phase 1 Frontend", () => {
     expect(screen.getByText("Create Your Account")).toBeInTheDocument();
     expect(screen.getByLabelText("Full Name")).toBeInTheDocument();
     expect(screen.getByLabelText("Confirm Password")).toBeInTheDocument();
+  });
+
+  it("normalizes VITE_API_URL trailing slashes and missing /api/v1 suffix", () => {
+    expect(resolveApiBase("")).toBe("/api/v1");
+    expect(resolveApiBase("https://chronos-ai.onrender.com/")).toBe(
+      "https://chronos-ai.onrender.com/api/v1"
+    );
+    expect(resolveApiBase("https://chronos-ai.onrender.com/api/v1/")).toBe(
+      "https://chronos-ai.onrender.com/api/v1"
+    );
   });
 });
